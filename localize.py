@@ -1,27 +1,14 @@
 from typing import List, Tuple
-from dataclasses import dataclass
 
-@dataclass
-class Vector3D:
-	x: float
-	y: float
-	z: float
+from vec import Vector2D
 
-	def __add__(self, other: 'Vector3D'):
-		return Vector3D(self.x + other.x, self.y + other.y, self.z + other.z)
-	
-	def __sub__(self, other: 'Vector3D'):
-		return Vector3D(self.x + other.x, self.y + other.y, self.z + other.z)
-
-	def __mul__(self, scalar: float):
-		return Vector3D(self.x * scalar, self.y * scalar, self.z * scalar)
 
 class Microphone:
-	position: Vector3D
+	position: 'Vector2D'
 
 class DirectionalMicrophone(Microphone):
-	forward: Vector3D
-	def __init__(self, forward: Vector3D):
+	forward: 'Vector2D'
+	def __init__(self, forward: 'Vector2D'):
 		self.forward = forward
 
 class MicrophoneArray:
