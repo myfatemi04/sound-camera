@@ -1,5 +1,6 @@
 import torch
 
+
 class MicrophoneArrayIntensitiesToPosition(torch.nn.Module):
 	"""
 	Converts microphone array intensities and time delays to a position.

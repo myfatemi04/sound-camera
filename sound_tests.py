@@ -2,7 +2,7 @@ import time
 
 import numpy as np
 
-from preprocess import SoundPreprocessor
+from preprocess import SoundPreprocessorSingleChannel
 
 
 def test_wav(filename: str):
@@ -11,7 +11,7 @@ def test_wav(filename: str):
 	wav = wave.open(filename, 'rb')
 	wav.readframes(64000)
 
-	processor = SoundPreprocessor()
+	processor = SoundPreprocessorSingleChannel()
 
 	n = 1000
 	f = 100
