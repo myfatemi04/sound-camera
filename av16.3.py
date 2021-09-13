@@ -55,16 +55,26 @@ microphone_array_center_xyz = (
 
 
 def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163AnnotatedDataset:
+	"""
+	Loads an annotated dataset from a folder.
+
+	Example usage: load_annotated_dataset_from_path('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
+	
+	Note that this requires 'folder_prefix' to also be in the pathname. This is because all files in the folder
+	are prefixed with 'folder_prefix'.
+	"""
+
 	wav_files_folder = os.path.join(path, '16kHz')
 	annotations_folder = os.path.join(path, 'annotation')
 
 	# ex: seq01-1p-0000_array1_mic1.wav
 	microphone_array_data = [
-		AV163MicrophoneArrayData([
-			os.path.join(wav_files_folder, f'{folder_prefix}_array{a}_mic{m}.wav')
-			for m in (1, 2, 3, 4, 5, 6, 7, 8)
-		],
-		
+		AV163MicrophoneArrayData(
+			[
+				os.path.join(wav_files_folder, f'{folder_prefix}_array{a}_mic{m}.wav')
+				for m in (1, 2, 3, 4, 5, 6, 7, 8)
+			],
+			microphone_array_center_xyz[a]
 		)
 		for a in (1, 2)
 	]
@@ -87,4 +97,4 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 
 	return AV163AnnotatedDataset(microphone_array_data, positional_data)
 
-# x = load_annotated_dataset_from_path('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
+
