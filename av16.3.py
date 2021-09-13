@@ -1,11 +1,12 @@
 
-from typing import List
+from typing import List, Tuple
 import numpy as np
 
 
 class AV163MicrophoneArrayData:
-	def __init__(self, channel_files: List[str]):
+	def __init__(self, channel_files: List[str], center_xyz: Tuple[float, float, float]):
 		self.channel_files = channel_files
+		self.center_xyz = center_xyz
 
 class AV163PositionalData:
 	def __init__(self, timestamps: np.ndarray, xyz: np.ndarray):
@@ -28,6 +29,9 @@ class AV163PositionalData:
 				xyz.append([*map(float, xyz_str)])
 		
 		return cls(np.array(timestamps), np.array(xyz))
+	
+	def relative_to_xyz(self, xyz: Tuple[float, float, float]):
+		return AV163PositionalData(self.timestamps, self.xyz - xyz)
 				
 class AV163AnnotatedDataset:
 	def __init__(
@@ -42,22 +46,27 @@ class AV163AnnotatedDataset:
 import os
 
 
+# from http://glat.info/ma/av16.3/README
+microphone_array_center_xyz = (
+	None,
+	(0,  0.4, 0),
+	(0, -0.4, 0),
+)
+
+
 def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163AnnotatedDataset:
 	wav_files_folder = os.path.join(path, '16kHz')
 	annotations_folder = os.path.join(path, 'annotation')
 
 	# ex: seq01-1p-0000_array1_mic1.wav
-	channel_files = [
-		[
+	microphone_array_data = [
+		AV163MicrophoneArrayData([
 			os.path.join(wav_files_folder, f'{folder_prefix}_array{a}_mic{m}.wav')
 			for m in (1, 2, 3, 4, 5, 6, 7, 8)
-		]
+		],
+		
+		)
 		for a in (1, 2)
-	]
-
-	microphone_array_data = [
-		AV163MicrophoneArrayData(channel_files2)
-		for channel_files2 in channel_files
 	]
 
 	positional_data = []
@@ -78,6 +87,4 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 
 	return AV163AnnotatedDataset(microphone_array_data, positional_data)
 
-x = load_annotated_dataset_from_path('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
-
-print(x.positional_data[0].xyz)
+# x = load_annotated_dataset_from_path('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
