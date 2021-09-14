@@ -172,6 +172,10 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 
 
 def generate_training_data(dataset: AV163AnnotatedDataset):
+	"""
+	Generates training data in the form `(timestamp[], (differences, intensities)[], angular position[])`
+	"""
+
 	first_array_microphone_data = dataset.microphone_array_data_multiple_arrays[0]
 
 	spec = Spectrometer(fft_size=11)
@@ -180,7 +184,11 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 		len(first_array_microphone_data.channel_filenames)
 	)
 
-	training_data = []
+	timestamps: List[float] = []
+	# list of ([differences1, differences2, ...], ([intensities1, intensities2, ...]))
+	X: List[Tuple[List[np.ndarray], List[np.ndarray]]] = []
+	# list of (theta, phi)
+	y: List[Tuple[float, float]] = []
 
 	for timestamp, all_frames, position_indexes \
 		in iterate_synchronized_data(
@@ -200,15 +208,24 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			for x in range(len(position_indexes))
 		]
 
-		positions_spherical = [
-			xyz_to_spherical(position)
+		positions_angular = [
+			xyz_to_spherical(position)[1:] # theta and phi
 			for position in positions	
 		]
 
 		differences = [p.differences     for p in processor.individual_preprocessors]
 		intensities = [p.intensities_ema for p in processor.individual_preprocessors]
 
-		training_data.append(
-			(differences, intensities, positions_spherical)
+		timestamps.append(timestamp)
+
+		X.append(
+			(differences, intensities)
 		)
 
+		# DUCT TAPE:
+		# Only use the first positional data stream for the y
+		y.append(
+			positions_angular[0]
+		)
+
+	return timestamps, X, y

@@ -1,7 +1,4 @@
 import av163
-import preprocess
-import spectrometer
-import xyz_to_spherical
 
 
 def test_iterate_synchronized_data(folder: str, prefix: str):
