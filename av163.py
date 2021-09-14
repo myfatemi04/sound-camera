@@ -1,43 +1,51 @@
 import array
 from typing import Generator, List, Tuple
-from wave import Wave_read
-from wave import open as wave_open
+
+from scipy.io import wavfile
 
 import numpy as np
 
 FRAME_WIDTH = 16000
 class AV163MicrophoneArrayData:
-	def __init__(self, channel_filenames: List[str], center_xyz: Tuple[float, float, float], frame_width: float = 1 / 16000):
+	def __init__(self, channel_filenames: List[str], center_xyz: Tuple[float, float, float], sample_rate: int):
 		self.channel_filenames = channel_filenames
 		self.center_xyz = center_xyz
-		self.frame_width = frame_width
+		self.sample_rate = sample_rate
 	
-	def iterate_frames(self, chunk_size: int) -> Generator[Tuple[float, np.ndarray]]:
+	def read_frames(self) -> Tuple[np.ndarray, np.ndarray]:
 		"""
-		Reads num_frames from each channel file. Returns the current timestamp and the array of frames.
+		Returns an array containing the timestamp and an array with each column corresponding to a microphone.
 		"""
-		channel_files: List[Wave_read] = [wave_open(filename, 'r') for filename in self.channel_filenames]
-		timestamp = 0
-		format_size = {
-			1: 'B',
-			2: 'h',
-			4: 'i'
-		}[channel_files[0].getsampwidth()]
+		all_data = []
+		for channel_filename in self.channel_filenames:
+			sample_rate, data = wavfile.read(channel_filename)
+			
+			if len(data.shape) != 1:
+				raise Exception(
+					f"Expected mono audio file: {channel_filename}"
+				)
 
-		a = array.array(format_size, [0] * chunk_size)
+			if sample_rate != self.sample_rate:
+				raise Exception(
+					f"Sample rate mismatch: {channel_filename} has sample rate {sample_rate}, expected {self.sample_rate}"
+				)
+			
+			all_data.append(data)
+		
+		frame_count = max(len(data) for data in all_data)
+		duration = frame_count / self.sample_rate
 
-		while True:
-			# https://www.cameronmacleod.com/blog/reading-wave-python
-			channel_data = []
-			for f in channel_files:
-				data_bytes = f.readframes(chunk_size)
-				a.clear()
-				a.frombytes(data_bytes)
-				channel_data.append(np.array(a))
-			start_timestamp = timestamp
-			timestamp += chunk_size * self.frame_width
-
-			yield (start_timestamp, np.array(channel_data).astype(np.uint8))
+		timestamps = np.linspace(0, duration, frame_count)
+		all_frames = np.array([
+			# Pad with zeros to make the frame count the same
+			np.concatenate((
+				np.array(data),
+				np.zeros(frame_count - len(data))
+			), axis=0)
+			for data in all_data
+		])
+		
+		return timestamps, all_frames
 
 class AV163SinglePositionalData:
 	def __init__(self, timestamps: np.ndarray, xyz: np.ndarray):
@@ -67,19 +75,19 @@ class AV163SinglePositionalData:
 class AV163AnnotatedDataset:
 	def __init__(
 		self,
-		microphone_array_data: List[AV163MicrophoneArrayData],
+		microphone_array_data_multiple_arrays: List[AV163MicrophoneArrayData],
 		positional_data: List[AV163SinglePositionalData],
 	):
-		self.microphone_array_data = microphone_array_data
+		self.microphone_array_data_multiple_arrays = microphone_array_data_multiple_arrays
 		self.positional_data = positional_data
 
 def iterate_synchronized_data(
 	microphone_array_data: AV163MicrophoneArrayData,
 	all_positional_data: List[AV163SinglePositionalData],
-	microphone_array_sample_count: int
-):
+	chunk_length: int
+) -> Generator[Tuple[float, np.ndarray, Tuple[int, ...]], None, None]:
 	"""
-	Reads `microphone_array_sample_count` samples from each channel file.
+	Reads `chunk_length` samples from each channel file.
 	Yields the current timestamp, the array of frames, and the earlier
 	indexes of the positional data that with a timestamp >= the start time
 	of the microphone array data.
@@ -88,11 +96,20 @@ def iterate_synchronized_data(
 	# stores the index within each positional data array that is at or after the start
 	# of the most recently-read microphone array data
 	positional_data_indexes = [0] * len(all_positional_data)
-	for timestamp, frames in microphone_array_data.iterate_frames(microphone_array_sample_count):
-		for k in range(positional_data_indexes):
-			positional_data = all_positional_data[k]
-			while positional_data_indexes[k] < len(positional_data)\
-				and positional_data.timestamps[positional_data_indexes[k]] <= timestamp:
+
+	# read all frames from all channels
+	timestamps, all_frames = microphone_array_data.read_frames()
+
+	# read chunks of length `chunk_length`
+	for x in range(0, len(timestamps), chunk_length):
+		timestamp = timestamps[x]
+		frames = all_frames[:, x:x + chunk_length]
+
+		# in each positional data array,
+		for k, positional_data in enumerate(all_positional_data):
+			# bump the index until it's at or after the current timestamp
+			while positional_data_indexes[k] < len(positional_data.timestamps) \
+				and positional_data.timestamps[positional_data_indexes[k]] < timestamp:
 				positional_data_indexes[k] += 1
 		
 		yield (timestamp, frames, tuple(positional_data_indexes))
@@ -127,7 +144,8 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 				os.path.join(wav_files_folder, f'{folder_prefix}_array{a}_mic{m}.wav')
 				for m in (1, 2, 3, 4, 5, 6, 7, 8)
 			],
-			microphone_array_center_xyz[a]
+			microphone_array_center_xyz[a],
+			16000
 		)
 		for a in (1, 2)
 	]
