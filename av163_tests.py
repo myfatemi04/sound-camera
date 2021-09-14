@@ -11,4 +11,5 @@ def test_iterate_synchronized_data(folder: str, prefix: str):
 		):
 		print(timestamp, all_frames.shape, position_indexes)
 
-test_iterate_synchronized_data('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
+if __name__ == '__main__':
+	test_iterate_synchronized_data('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
