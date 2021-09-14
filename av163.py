@@ -1,9 +1,7 @@
-import array
 from typing import Generator, List, Tuple
 
-from scipy.io import wavfile
-
 import numpy as np
+from scipy.io import wavfile
 
 FRAME_WIDTH = 16000
 class AV163MicrophoneArrayData:
