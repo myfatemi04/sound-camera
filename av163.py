@@ -269,11 +269,12 @@ def filter_training_data(
 		for frequency_bucket in valid_frequency_buckets:
 			filtered_timestamps.append(timestamp)
 			filtered_X.append((
-				[differences[frequency_bucket] for differences in all_differences],
-				[intensities[frequency_bucket] for intensities in all_intensities]
+				*[differences[frequency_bucket] for differences in all_differences],
+				*[intensities[frequency_bucket] for intensities in all_intensities]
 			))
 			filtered_y.append(y[i])
 
-	print(filtered_X[0])
-
-	return filtered_timestamps, filtered_X, filtered_y
+	return \
+		np.array(filtered_timestamps, dtype=np.float32), \
+		np.array(filtered_X, dtype=np.float32), \
+		np.array(filtered_y, dtype=np.float32)
