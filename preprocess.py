@@ -21,6 +21,6 @@ class SoundPreprocessorMultiChannel:
 		self.individual_preprocessors = [SoundPreprocessorSingleChannel(spectrometer) for _ in range(num_channels)]
 
 	def feed_frames(self, all_frames: np.ndarray, start_time: float, sample_rate: int):
-		for pre in self.individual_preprocessors:
-			pre.feed_frames(all_frames, start_time, sample_rate)
+		for pre, frames in zip(self.individual_preprocessors, all_frames):
+			pre.feed_frames(frames, start_time, sample_rate)
 

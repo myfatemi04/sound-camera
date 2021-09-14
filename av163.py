@@ -1,11 +1,11 @@
 from typing import Generator, List, Tuple
-from xyz_to_spherical import xyz_to_spherical
 
 import numpy as np
 from scipy.io import wavfile
 
 from preprocess import SoundPreprocessorMultiChannel
 from spectrometer import Spectrometer
+from xyz_to_spherical import xyz_to_spherical
 
 FRAME_WIDTH = 16000
 class AV163MicrophoneArrayData:
@@ -229,3 +229,51 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 		)
 
 	return timestamps, X, y
+
+
+def filter_training_data(
+	timestamps: List[float],
+	X: List[Tuple[List[np.ndarray], List[np.ndarray]]],
+	y: List[Tuple[float, float]],
+	minimum_intensity: float = 0.1
+):
+	"""
+	Filters training data by only returning rows where the intensity is greater than 0 for a given frequency.
+	This also changes the shape of the dataset. The shape of the row is now (timestamp, (difference, intensity), (theta, phi))
+
+	`(timestamp[], (differences, intensities)[], angular position[])`
+	"""
+
+	filtered_timestamps = []
+	filtered_X = []
+	filtered_y = []
+
+	for i in range(len(timestamps)):
+		timestamp = timestamps[i]
+		all_differences, all_intensities = X[i]
+		valid_frequency_buckets: List[int] = []
+
+		if len(all_intensities) == 0:
+			raise ValueError('No intensities found')
+
+		# Find out which frequency intervals to choose
+		frequency_bucket_count = len(all_intensities[0])
+		for frequency_bucket in range(frequency_bucket_count):
+			for intensities in all_intensities:
+				if intensities[frequency_bucket] > minimum_intensity:
+					valid_frequency_buckets.append(frequency_bucket)
+					break
+		
+		# For each valid frequency interval, add a row containing the
+		# timestamp, (the jump in intensity, the intensity), and the angular position
+		for frequency_bucket in valid_frequency_buckets:
+			filtered_timestamps.append(timestamp)
+			filtered_X.append((
+				[differences[frequency_bucket] for differences in all_differences],
+				[intensities[frequency_bucket] for intensities in all_intensities]
+			))
+			filtered_y.append(y[i])
+
+	print(filtered_X[0])
+
+	return filtered_timestamps, filtered_X, filtered_y
