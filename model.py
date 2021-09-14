@@ -1,8 +1,5 @@
+import numpy as np
 import torch
-from sklearn.model_selection import train_test_split
-
-from av163 import (AV163AnnotatedDataset, filter_training_data,
-                   generate_training_data)
 
 
 class MicrophoneArrayIntensitiesToPosition(torch.nn.Module):
@@ -43,16 +40,27 @@ def loss_fn(predicted_positions_batch: torch.Tensor, actual_positions_batch: tor
 		* torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2)
 	))
 
-def train(dataset: AV163AnnotatedDataset):
-	model = MicrophoneArrayIntensitiesToPosition(num_microphones=8, num_output_slices=1)
-	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+def loss_fn_sum(predicted_positions_batch: torch.Tensor, actual_positions_batch: torch.Tensor):
+	"""
+	Loss function for the model. For each position, the loss is
+	sin (azimuthal angle difference) * sin (polar angle difference / 2)
 
-	timestamps, X, y = filter_training_data(*generate_training_data(dataset))
-	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, X, y, test_size=0.2)
+	As both differences between angles trend to 0, the loss trends to 0.
+	"""
+	return torch.mean(
+			torch.abs(torch.sin(predicted_positions_batch[:, 0] - actual_positions_batch[:, 0]))
+		+ torch.abs(torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2))
+	)
+
+
+def train(model: MicrophoneArrayIntensitiesToPosition, X_train: np.ndarray, y_train: np.ndarray):
+	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 	
-	epochs = 100
+	epochs = 20
 	batch_size = 32
 	for epoch in range(epochs):
+		running_loss = 0.0
+		num_batches = 0
 		for batch_start in range(0, len(X_train), batch_size):
 			X_batch        = torch.tensor(X_train[batch_start:batch_start + batch_size], requires_grad=True)
 			y_batch_actual = torch.tensor(y_train[batch_start:batch_start + batch_size], requires_grad=True)
@@ -64,4 +72,28 @@ def train(dataset: AV163AnnotatedDataset):
 			loss.backward()
 			optimizer.step()
 
-		print(f"Epoch {epoch}: Loss {loss.item()}")
+			running_loss += loss.item()
+			num_batches += 1
+
+		print(f"Epoch {epoch}: Loss {running_loss / num_batches}")
+
+
+def test(model: MicrophoneArrayIntensitiesToPosition, X_test: np.ndarray, y_test: np.ndarray):
+	batch_size = 32
+	total_loss = 0.0
+	num_batches = 0
+
+	with torch.no_grad():
+		for batch_start in range(0, len(X_test), batch_size):
+			X_batch        = torch.tensor(X_test[batch_start:batch_start + batch_size], requires_grad=True)
+			y_batch_actual = torch.tensor(y_test[batch_start:batch_start + batch_size], requires_grad=True)
+
+			y_batch_pred = model(X_batch)
+			loss = loss_fn(y_batch_pred, y_batch_actual)
+			total_loss += loss.item()
+			num_batches += 1
+
+		print(f"Validation loss: {total_loss / num_batches}")
+
+	return total_loss / num_batches
+
