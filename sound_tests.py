@@ -8,7 +8,7 @@ from preprocess import SoundPreprocessorSingleChannel
 def test_wav(filename: str):
 	import wave
 
-	wav = wave.open(filename, 'rb')
+	wav: wave.Wave_read = wave.open(filename, 'rb')
 	wav.readframes(64000)
 
 	processor = SoundPreprocessorSingleChannel()
