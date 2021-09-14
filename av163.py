@@ -1,7 +1,11 @@
 from typing import Generator, List, Tuple
+from xyz_to_spherical import xyz_to_spherical
 
 import numpy as np
 from scipy.io import wavfile
+
+from preprocess import SoundPreprocessorMultiChannel
+from spectrometer import Spectrometer
 
 FRAME_WIDTH = 16000
 class AV163MicrophoneArrayData:
@@ -166,4 +170,45 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 
 	return AV163AnnotatedDataset(microphone_array_data, positional_data)
 
+
+def generate_training_data(dataset: AV163AnnotatedDataset):
+	first_array_microphone_data = dataset.microphone_array_data_multiple_arrays[0]
+
+	spec = Spectrometer(fft_size=11)
+	processor = SoundPreprocessorMultiChannel(
+		spec,
+		len(first_array_microphone_data.channel_filenames)
+	)
+
+	training_data = []
+
+	for timestamp, all_frames, position_indexes \
+		in iterate_synchronized_data(
+			first_array_microphone_data,
+			dataset.positional_data,
+			640
+		):
+		processor.feed_frames(all_frames, timestamp, sample_rate=16000)
+		positions = [
+			# positional data stream #X
+			dataset
+				.positional_data[x]
+				# 's current position
+				.xyz[position_indexes[x]]
+				# relative to the first array's origin
+				- first_array_microphone_data.center_xyz
+			for x in range(len(position_indexes))
+		]
+
+		positions_spherical = [
+			xyz_to_spherical(position)
+			for position in positions	
+		]
+
+		differences = [p.differences     for p in processor.individual_preprocessors]
+		intensities = [p.intensities_ema for p in processor.individual_preprocessors]
+
+		training_data.append(
+			(differences, intensities, positions_spherical)
+		)
 
