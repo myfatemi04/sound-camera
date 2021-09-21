@@ -57,20 +57,19 @@ class SlidingDFTProcessor:
 
 		self.frame_number += 1
 
-		for i, frequency in enumerate(self.frequencies):
-			# "rotation" when we were in the oldest frame
-			oldest_theta = -2 * math.pi * frequency * oldest_frame_number / self.sample_rate
-			# x (real component)
-			oldest_intensity = math.cos(oldest_theta) * oldest_voltage
-			# y (imaginary component)
-			oldest_phase = math.sin(oldest_theta) * oldest_voltage
-			# "rotation" of the current frame
-			newest_theta = -2 * math.pi * frequency * newest_frame_number / self.sample_rate
-			# x (real component)
-			newest_intensity = math.cos(newest_theta) * newest_voltage
-			# y (imaginary component)
-			newest_phase = math.sin(newest_theta) * newest_voltage
+		# "rotation" when we were in the oldest frame
+		oldest_thetas = -2 * np.pi * self.frequencies * oldest_frame_number / self.sample_rate
+		# x (real component)
+		oldest_intensities = np.cos(oldest_thetas) * oldest_voltage
+		# y (imaginary component)
+		oldest_phases = np.sin(oldest_thetas) * oldest_voltage
+		# "rotation" of the current frame
+		newest_thetas = -2 * np.pi * self.frequencies * newest_frame_number / self.sample_rate
+		# x (real component)
+		newest_intensities = np.cos(newest_thetas) * newest_voltage
+		# y (imaginary component)
+		newest_phases = np.sin(newest_thetas) * newest_voltage
 
-			# adjust the "center of mass" accordingly
-			self.intensities[i] += (newest_intensity - oldest_intensity) / self.window_size
-			self.phases[i] += (newest_phase - oldest_phase) / self.window_size
+		# adjust the "center of mass" accordingly
+		self.intensities += (newest_intensities - oldest_intensities) / self.window_size
+		self.phases += (newest_phases - oldest_phases) / self.window_size
