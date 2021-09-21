@@ -46,6 +46,8 @@ class SlidingDFTProcessor:
 	# change in dft(frequency) = 1/n * (new_voltage - old_voltage) * exp(-2pi*i*frequency*time[k])
 	def add_frame(self, sample: int):
 		self.window.append(sample)
+		self.frame_number += 1
+		
 		if len(self.window) < self.window_size:
 			return
 
@@ -54,8 +56,6 @@ class SlidingDFTProcessor:
 
 		oldest_frame_number = self.frame_number - self.window_size + 1
 		newest_frame_number = self.frame_number
-
-		self.frame_number += 1
 
 		# "rotation" when we were in the oldest frame
 		oldest_thetas = -2 * np.pi * self.frequencies * oldest_frame_number / self.sample_rate
