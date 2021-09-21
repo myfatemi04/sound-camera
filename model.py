@@ -12,8 +12,8 @@ class MicrophoneArrayIntensitiesToPosition(torch.nn.Module):
 	def __init__(self, num_microphones: int, num_output_slices: int):
 		super().__init__()
 
-		self.dense_0 = torch.nn.Linear(num_microphones * 2, 4)
-		self.output = torch.nn.Linear(4, num_output_slices * 2)
+		self.dense_0 = torch.nn.Linear(num_microphones * 2, 6)
+		self.output = torch.nn.Linear(6, num_output_slices * 2)
 	
 	def forward(self, intensities_and_delays: torch.Tensor):
 		"""
@@ -37,7 +37,7 @@ def loss_fn(predicted_positions_batch: torch.Tensor, actual_positions_batch: tor
 	"""
 	return torch.mean(torch.abs(
 			torch.sin(predicted_positions_batch[:, 0] - actual_positions_batch[:, 0])
-		* torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2)
+		# * torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2)
 	))
 
 def loss_fn_sum(predicted_positions_batch: torch.Tensor, actual_positions_batch: torch.Tensor):
@@ -56,7 +56,7 @@ def loss_fn_sum(predicted_positions_batch: torch.Tensor, actual_positions_batch:
 def train(model: MicrophoneArrayIntensitiesToPosition, X_train: np.ndarray, y_train: np.ndarray):
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 	
-	epochs = 20
+	epochs = 40
 	batch_size = 32
 	for epoch in range(epochs):
 		running_loss = 0.0

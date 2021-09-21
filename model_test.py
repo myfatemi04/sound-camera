@@ -8,7 +8,7 @@ def test_train():
 	                   load_annotated_dataset_from_path)
 	from model import test, train
 
-	prefix = 'seq01-1p-0000'
+	prefix = 'seq03-1p-0000'
 	dataset_path = 'av163_annotated/' + prefix
 	dataset = load_annotated_dataset_from_path(dataset_path, prefix)
 
