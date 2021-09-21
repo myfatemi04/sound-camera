@@ -1,6 +1,7 @@
+import collections
 import math
+
 import numpy as np
-from collections import deque
 
 
 class SlidingDFTProcessor:
@@ -9,7 +10,7 @@ class SlidingDFTProcessor:
 		frequencies: np.ndarray, intensities: np.ndarray,
 		phases: np.ndarray = None
 	):
-		self.window = deque(maxlen=window_size)
+		self.window = collections.deque(maxlen=window_size)
 		self.window_size = window_size
 		self.sample_rate = sample_rate
 
@@ -48,17 +49,23 @@ class SlidingDFTProcessor:
 		newest_voltage = self.window[-1]
 		oldest_voltage = self.window[0]
 
-		oldest_voltage_frame_number= self.frame_number - self.window_size + 1
-		newest_voltage_frame_number = self.frame_number
+		oldest_frame_number = self.frame_number - self.window_size + 1
+		newest_frame_number = self.frame_number
 
 		for i, frequency in enumerate(self.frequencies):
-			oldest_voltage_theta = -2 * math.pi * frequency * oldest_voltage_frame_number / self.sample_rate
-			oldest_voltage_intensity = math.cos(oldest_voltage_theta)
-			oldest_voltage_phase = math.sin(oldest_voltage_theta)
+			# "rotation" when we were in the oldest frame
+			oldest_theta = -2 * math.pi * frequency * oldest_frame_number / self.sample_rate
+			# x (real component)
+			oldest_intensity = math.cos(oldest_theta) * oldest_voltage
+			# y (imaginary component)
+			oldest_phase = math.sin(oldest_theta) * oldest_voltage
+			# "rotation" of the current frame
+			newest_theta = -2 * math.pi * frequency * newest_frame_number / self.sample_rate
+			# x (real component)
+			newest_intensity = math.cos(newest_theta) * newest_voltage
+			# y (imaginary component)
+			newest_phase = math.sin(newest_theta) * newest_voltage
 
-			newest_voltage_theta = -2 * math.pi * frequency * newest_voltage_frame_number / self.sample_rate
-			newest_voltage_intensity = math.cos(newest_voltage_theta)
-			newest_voltage_phase = math.sin(newest_voltage_theta)
-
-			self.intensities[i] += ((newest_voltage * newest_voltage_intensity) - (oldest_voltage * oldest_voltage_intensity)) / self.window_size
-			self.phases[i] += ((newest_voltage * newest_voltage_phase) - (oldest_voltage * oldest_voltage_phase)) / self.window_size
+			# adjust the "center of mass" accordingly
+			self.intensities[i] += (newest_intensity - oldest_intensity) / self.window_size
+			self.phases[i] += (newest_phase - oldest_phase) / self.window_size
