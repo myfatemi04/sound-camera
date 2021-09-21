@@ -7,7 +7,7 @@ import numpy as np
 class SlidingDFTProcessor:
 	def __init__(
 		self, window_size: int, sample_rate: int,
-		frequencies: np.ndarray, intensities: np.ndarray,
+		frequencies: np.ndarray, intensities: np.ndarray = None,
 		phases: np.ndarray = None
 	):
 		self.window = collections.deque(maxlen=window_size)
@@ -17,7 +17,10 @@ class SlidingDFTProcessor:
 		if len(frequencies.shape) > 1:
 			raise ValueError("frequencies must be a 1D array of output frequencies")
 
-		if len(intensities.shape) > 1:
+		
+		if intensities is None:
+			intensities = np.zeros_like(frequencies)
+		elif len(intensities.shape) > 1:
 			raise ValueError("intensities must be a 1D array of output intensities")
 
 		if phases is None:
@@ -51,6 +54,8 @@ class SlidingDFTProcessor:
 
 		oldest_frame_number = self.frame_number - self.window_size + 1
 		newest_frame_number = self.frame_number
+
+		self.frame_number += 1
 
 		for i, frequency in enumerate(self.frequencies):
 			# "rotation" when we were in the oldest frame
