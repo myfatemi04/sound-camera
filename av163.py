@@ -185,10 +185,14 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 	)
 
 	timestamps: List[float] = []
-	# list of ([differences1, differences2, ...], ([intensities1, intensities2, ...]))
-	X: List[Tuple[List[np.ndarray], List[np.ndarray]]] = []
+	# # list of ([differences1, differences2, ...], ([intensities1, intensities2, ...]))
+	# X: List[Tuple[List[np.ndarray], List[np.ndarray]]] = []
+	# list of (impulse start1, impulse start2, ...)
+	X: List[np.ndarray] = []
 	# list of (theta, phi)
 	y: List[Tuple[float, float]] = []
+
+	sample_rate = 16000
 
 	for timestamp, all_frames, position_indexes \
 		in iterate_synchronized_data(
@@ -196,7 +200,7 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			dataset.positional_data,
 			640
 		):
-		processor.feed_frames(all_frames, timestamp, sample_rate=16000)
+		processor.feed_frames(all_frames, timestamp, sample_rate=sample_rate)
 		positions = [
 			# positional data stream #X
 			dataset
@@ -213,20 +217,22 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			for position in positions	
 		]
 
-		differences = [p.differences     for p in processor.individual_preprocessors]
-		intensities = [p.intensities_ema for p in processor.individual_preprocessors]
+		impulse_starts = [p.impulse_start_frame for p in processor.individual_preprocessors]
+		earliest_start = impulse_starts[0]
+		for start in impulse_starts:
+			if start is None:
+				break
 
-		timestamps.append(timestamp)
-
-		X.append(
-			(differences, intensities)
-		)
-
-		# DUCT TAPE:
-		# Only use the first positional data stream for the y
-		y.append(
-			positions_angular[0]
-		)
+			if start < earliest_start:
+				earliest_start = start
+		else:
+			timestamps.append(timestamp)
+			# list of time differences
+			X.append([(start - earliest_start) / sample_rate for start in impulse_starts])
+			# note: only uses the first positional data stream for the y
+			y.append(
+				positions_angular[0]
+			)
 
 	return timestamps, X, y
 
