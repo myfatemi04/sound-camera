@@ -36,10 +36,10 @@ class SlidingDFTProcessor:
 				"they are parallel arrays where each item corresponds to a given frequency"
 			)
 
-		self.frequencies = frequencies
-		self.intensities = np.copy(intensities)
-		self.phases = np.copy(phases)
-		self.frame_number = 0
+		self.frequencies: np.ndarray = frequencies
+		self.reals: np.ndarray = np.copy(intensities)
+		self.imaginaries: np.ndarray = np.copy(phases)
+		self.frame_number: int = 0
 
 	# dft(frequency) = 1/n * sum(voltage[k] * exp(-2pi*i*frequency*time[k]) for k in range(n))
 	# to optimize this, we can use the previous sum instead of recalculating the sum every time we get a frame
@@ -47,29 +47,36 @@ class SlidingDFTProcessor:
 	def add_frame(self, sample: int):
 		self.window.append(sample)
 		self.frame_number += 1
-		
-		if len(self.window) < self.window_size:
-			return
 
 		newest_voltage = self.window[-1]
-		oldest_voltage = self.window[0]
-
-		oldest_frame_number = self.frame_number - self.window_size + 1
 		newest_frame_number = self.frame_number
+		
+		# calculate the adjustment of the "center of mass" from the new sample
 
-		# "rotation" when we were in the oldest frame
-		oldest_thetas = -2 * np.pi * self.frequencies * oldest_frame_number / self.sample_rate
-		# x (real component)
-		oldest_intensities = np.cos(oldest_thetas) * oldest_voltage
-		# y (imaginary component)
-		oldest_phases = np.sin(oldest_thetas) * oldest_voltage
 		# "rotation" of the current frame
-		newest_thetas = -2 * np.pi * self.frequencies * newest_frame_number / self.sample_rate
+		newest_thetas = -2 * np.pi * (newest_frame_number / self.sample_rate) * self.frequencies
 		# x (real component)
-		newest_intensities = np.cos(newest_thetas) * newest_voltage
+		newest_real = np.cos(newest_thetas) * newest_voltage
 		# y (imaginary component)
-		newest_phases = np.sin(newest_thetas) * newest_voltage
+		newest_imag = np.sin(newest_thetas) * newest_voltage
 
-		# adjust the "center of mass" accordingly
-		self.intensities += (newest_intensities - oldest_intensities) / self.window_size
-		self.phases += (newest_phases - oldest_phases) / self.window_size
+		self.reals += newest_real / self.window_size
+		self.imaginaries += newest_imag / self.window_size
+		
+		# Check if we have enough signals
+		if len(self.window) >= self.window_size:
+			# Remove the dropped sample
+
+			oldest_voltage = self.window[0]
+			oldest_frame_number = self.frame_number - self.window_size + 1
+
+			# "rotation" when we were in the oldest frame
+			oldest_thetas = -2 * np.pi * (oldest_frame_number / self.sample_rate) * self.frequencies
+			# x (real component)
+			oldest_real = np.cos(oldest_thetas) * oldest_voltage
+			# y (imaginary component)
+			oldest_imag = np.sin(oldest_thetas) * oldest_voltage
+
+			self.reals -= oldest_real / self.window_size
+			self.imaginaries -= oldest_imag / self.window_size			
+
