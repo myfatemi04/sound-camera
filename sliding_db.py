@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 
-class SlidingDFTProcessor:
+class SlidingDBProcessor:
 	def __init__(
 		self, window_size: int, sample_rate: int
 	):
@@ -31,11 +31,13 @@ class SlidingDFTProcessor:
 		self.power += newest_power / self.window_size
 
 		# Check if we have enough signals
-		if len(self.window) >= self.window_size:
+		if self.frame_number >= self.window_size:
 			# Remove the dropped sample
-			oldest_voltage = self.window[0]
+			oldest_voltage = self.window[-self.window_size]
 			oldest_frame_number = self.frame_number - self.window_size + 1
 			oldest_power = oldest_voltage ** 2
 
 			self.power -= oldest_power / self.window_size
 
+			if 10 * np.log10(self.power) < -90:
+				print(self.frame_number, "POWER VERY LOW", newest_power, oldest_power)
