@@ -178,10 +178,11 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 
 	first_array_microphone_data = dataset.microphone_array_data_multiple_arrays[0]
 
-	spec = Spectrometer(fft_size=11)
+	# spec = Spectrometer(fft_size=11)
 	processor = SoundPreprocessorMultiChannel(
-		spec,
-		len(first_array_microphone_data.channel_filenames)
+		16000,
+		len(first_array_microphone_data.channel_filenames),
+		1
 	)
 
 	timestamps: List[float] = []
@@ -194,13 +195,16 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 
 	sample_rate = 16000
 
+	print("initialized; iterating over synchronized data")
+
 	for timestamp, all_frames, position_indexes \
 		in iterate_synchronized_data(
 			first_array_microphone_data,
 			dataset.positional_data,
 			640
 		):
-		processor.feed_frames(all_frames, timestamp, sample_rate=sample_rate)
+
+		processor.feed_frames(all_frames)
 		positions = [
 			# positional data stream #X
 			dataset
@@ -214,7 +218,7 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 
 		positions_angular = [
 			xyz_to_spherical(position)[1:] # theta and phi
-			for position in positions	
+			for position in positions
 		]
 
 		impulse_starts = [p.impulse_start_frame for p in processor.individual_preprocessors]
@@ -233,6 +237,7 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			y.append(
 				positions_angular[0]
 			)
+			# print(X[-1], *(p.impulse_start_frame for p in processor.individual_preprocessors))
 
 	return timestamps, X, y
 

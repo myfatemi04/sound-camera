@@ -1,3 +1,5 @@
+from typing import Union
+
 import numpy as np
 import torch
 
@@ -28,6 +30,31 @@ class MicrophoneArrayIntensitiesToPosition(torch.nn.Module):
 		x = self.output(x)
 		return x
 
+class MicrophoneArrayTimeDelaysToPosition(torch.nn.Module):
+	"""
+	Converts microphone array time delays to a position.
+	The position is based on a coarse location, which specifies the region,
+	and an azimuthal angle, and a polar angle.
+	"""
+
+	def __init__(self, num_microphones: int, num_output_slices: int):
+		super().__init__()
+
+		self.dense_0 = torch.nn.Linear(num_microphones * 2, 6)
+		self.output = torch.nn.Linear(6, num_output_slices * 2)
+
+	def forward(self, delays: torch.Tensor):
+		"""
+		Dense --> Dense --> Dense --> Output
+		Input is [delay1, delay2, ..., delayN]
+		where N is the number of microphones.
+		"""
+		x = self.dense_0(delays)
+		x = torch.nn.functional.relu(x)
+		x = self.output(x)
+		return x
+
+
 def loss_fn(predicted_positions_batch: torch.Tensor, actual_positions_batch: torch.Tensor):
 	"""
 	Loss function for the model. For each position, the loss is
@@ -53,7 +80,11 @@ def loss_fn_sum(predicted_positions_batch: torch.Tensor, actual_positions_batch:
 	)
 
 
-def train(model: MicrophoneArrayIntensitiesToPosition, X_train: np.ndarray, y_train: np.ndarray):
+def train(
+	model: Union[MicrophoneArrayIntensitiesToPosition, MicrophoneArrayTimeDelaysToPosition],
+	X_train: np.ndarray,
+	y_train: np.ndarray
+):
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 	
 	epochs = 40
