@@ -237,7 +237,6 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			y.append(
 				positions_angular[0]
 			)
-			# print(X[-1], *(p.impulse_start_frame for p in processor.individual_preprocessors))
 
 	return timestamps, X, y
 

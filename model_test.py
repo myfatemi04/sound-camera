@@ -1,4 +1,7 @@
 
+import numpy as np
+
+
 def test_train():
 	print("starting model_test.test_train()")
 
@@ -15,7 +18,7 @@ def test_train():
 
 	print("starting generate_training_data()")
 	timestamps, X, y = generate_training_data(dataset)
-	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, X, y, test_size=0.2)
+	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, X, np.array(y), test_size=0.2)
 
 	model = MicrophoneArrayTimeDelaysToPosition(num_microphones=8, num_output_slices=1)
 	train(model, X_train, y_train)
