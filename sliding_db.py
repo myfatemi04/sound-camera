@@ -1,13 +1,12 @@
+from circular import Circular
 import math
-
-import numpy as np
 
 
 class SlidingDBProcessor:
 	def __init__(
 		self, window_size: int, sample_rate: int
 	):
-		self.window = [0] * window_size
+		self.window = Circular(window_size)
 		self.window_size = window_size
 		self.sample_rate = sample_rate
 
@@ -20,8 +19,7 @@ class SlidingDBProcessor:
 
 	# decibels = mean(samples[a:b] ** 2)
 	def add_frame(self, newest_voltage: int):
-		oldest_voltage = self.window[self.frame_number % 10]
-		self.window[self.frame_number % 10] = newest_voltage
+		oldest_voltage = self.window.add(newest_voltage)
 
 		self.frame_number += 1
 
