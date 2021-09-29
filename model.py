@@ -40,7 +40,7 @@ class MicrophoneArrayTimeDelaysToPosition(torch.nn.Module):
 	def __init__(self, num_microphones: int, num_output_slices: int):
 		super().__init__()
 
-		self.dense_0 = torch.nn.Linear(num_microphones * 2, 6)
+		self.dense_0 = torch.nn.Linear(num_microphones, 6)
 		self.output = torch.nn.Linear(6, num_output_slices * 2)
 
 	def forward(self, delays: torch.Tensor):
