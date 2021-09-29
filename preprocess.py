@@ -1,4 +1,4 @@
-from collections import deque
+
 from typing import Union
 
 import numpy as np
@@ -12,7 +12,7 @@ class SoundPreprocessorSingleChannel:
 		self.frame_number = 0
 		self.db_processor = db_processor
 		self.db_jump_minimum = db_jump_minimum
-		self.db_deque = deque(maxlen=10)
+		self.db_stream = [0] * 10
 		"""
 		This is the maximum amount of time between impulses such that they are interpreted as the same impulse.
 		"""
@@ -27,9 +27,11 @@ class SoundPreprocessorSingleChannel:
 		for frame in frames:
 			self.db_processor.add_frame(frame)
 			self.frame_number += 1
-			self.db_deque.append(self.db_processor.db)
+			# circular buffer
+			previous_value = self.db_stream[self.frame_number % 10]
+			self.db_stream[self.frame_number % 10] = self.db_processor.db
 
-			db_jump = self.db_processor.db - self.db_deque[0]
+			db_jump = self.db_processor.db - previous_value
 			if db_jump > self.db_jump_minimum:
 				if self.impulse_start_frame is None or (self.frame_number - self.impulse_start_frame) > self.association_period:
 					self.impulse_start_frame = self.frame_number
