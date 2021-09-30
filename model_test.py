@@ -7,7 +7,8 @@ def test_train():
 
 	from sklearn.model_selection import train_test_split
 
-	from av163 import generate_training_data, load_annotated_dataset_from_path
+	from av163 import (first_array_microphone_index_to_angle_deg,
+	                   generate_training_data, load_annotated_dataset_from_path)
 	from model import MicrophoneArrayTimeDelaysToPosition, test, train
 
 	print("starting load_annotated_dataset_from_path()")
@@ -46,10 +47,23 @@ def test_train():
 		
 		return timestamps, X, y
 
+	# timestamps, X, y = load()
 
-	# timestamps, X, y = generate_training_data(dataset)
-	# save(timestamps, X, y)
-	timestamps, X, y = load()
+	timestamps, X, y = generate_training_data(dataset)
+	save(timestamps, X, y)
+
+	last_theta = found = i = 0
+	while found < 10 and i < len(y):
+		time_delays = X[i]
+		theta = y[i][0]
+		print(max(time_delays))
+		if theta != last_theta:
+			first_detection_microphone_index = time_delays.argmin()
+			estimate_deg = first_array_microphone_index_to_angle_deg[first_detection_microphone_index]
+			print(f"th_d1: {estimate_deg}, th_true: {theta * 180 / np.pi:.2f}")
+			last_theta = theta
+			found += 1
+		i += 1
 
 	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, X, y, test_size=0.2)
 

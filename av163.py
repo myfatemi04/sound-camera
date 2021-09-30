@@ -197,6 +197,9 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 
 	print("initialized; iterating over synchronized data")
 
+	import time
+
+	tstart = time.time()
 	for timestamp, all_frames, position_indexes \
 		in iterate_synchronized_data(
 			first_array_microphone_data,
@@ -205,6 +208,7 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 		):
 
 		processor.feed_frames(all_frames)
+
 		positions = [
 			# positional data stream #X
 			dataset
@@ -237,8 +241,17 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 			y.append(
 				positions_angular[0]
 			)
+			
+	tend = time.time()
+	print("elapsed:", tend - tstart)
 
-	return timestamps, X, y
+	# shapes are (6056,) (6056, 8) (6056, 2)
+	# there are 8 microphones.
+	np_timestamps = np.array(timestamps, dtype=np.float32)
+	np_X = np.array(X, dtype=np.float32)
+	np_y = np.array(y, dtype=np.float32)
+
+	return np_timestamps, np_X, np_y
 
 
 def filter_training_data(
@@ -288,3 +301,6 @@ def filter_training_data(
 		np.array(filtered_timestamps, dtype=np.float32), \
 		np.array(filtered_X, dtype=np.float32), \
 		np.array(filtered_y, dtype=np.float32)
+
+first_array_microphone_index_to_angle_deg = [((i + 4) % 8) * 45 for i in range(8)]
+# first_array_microphone_index_to_angle = [np.pi * ((i + 4) % 8) / 4 for i in range(8)]
