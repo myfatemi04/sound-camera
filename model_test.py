@@ -21,50 +21,53 @@ def test_train():
 
 	import pickle
 
-	def save(timestamps, X, y):
+	def save(*v):
 		with open('data.pkl', 'wb') as timestamps_file:
-			pickle.dump((timestamps, X, y), timestamps_file) 
+			pickle.dump(v, timestamps_file) 
 
 		print("saved data")
 
 	def load():
 		with open('data.pkl', 'rb') as tp:
-			timestamps, X, y = pickle.load(tp) 
+			v = pickle.load(tp) 
 
 		print("loaded data")
 		
-		return timestamps, X, y
+		return v
 
-	# timestamps, all_impulse_starts, all_db, all_angles = load()
+	timestamps, all_impulse_frames, all_db, all_angles = load()
 
-	timestamps, all_impulse_starts, all_db, all_angles = generate_impulses_db_and_angles(dataset)
-	save(timestamps, all_impulse_starts, all_db, all_angles)
+	# timestamps, all_impulse_frames, all_db, all_angles = generate_impulses_db_and_angles(dataset)
+	# save(timestamps, all_impulse_frames, all_db, all_angles)
 
 	# _, frames = dataset.microphone_array_data_multiple_arrays[0].read_frames()
 
 	last_theta = found = i = 0
 	while found < 10 and i < len(all_angles):
-		impulse_starts = all_impulse_starts[i]
+		impulse_frames = all_impulse_frames[i]
 		theta = all_angles[i][0]
 
-		window_start = max(0, min(impulse_starts) - 10)
-		window_end = min(all_db.shape[1], max(impulse_starts) + 10)
+		earliest_impulse_index = np.argmin(impulse_frames)
+
+		padding = 25
+		window_start = max(0, min(impulse_frames) - padding)
+		window_end = min(all_db.shape[1], max(impulse_frames) + padding)
 
 		if theta != last_theta:
 			# found a unique part
 			# this array contains the frames for each microphone in this section of interest
-			print(all_db.shape)
-
+			earliest_detection_theta = first_array_microphone_index_to_angle_deg[earliest_impulse_index]
 			section_frames = all_db[:, window_start:window_end]
-			print(window_start, window_end)
+			print(i, window_start, window_end, f"true theta: {theta * 180 / np.pi:.2f}, earliest detection theta: {earliest_detection_theta:.2f}")
 
 			import matplotlib.pyplot as plt
 
 			plt.clf()
 
-			for i in range(len(all_db)):
-				plt.subplot(len(all_db), 1, i + 1)
-				plt.plot(section_frames[i])
+			for j in range(len(all_db)):
+				plt.subplot(len(all_db), 1, j + 1)
+				plt.plot(section_frames[j], color='red' if j == earliest_impulse_index else 'blue')
+				plt.axvline(impulse_frames[j] - window_start, color='green')
 			
 			plt.show()
 			
@@ -72,7 +75,7 @@ def test_train():
 			found += 1
 		i += 1
 
-	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, all_impulse_starts, all_angles, test_size=0.2)
+	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, all_impulse_frames, all_angles, test_size=0.2)
 
 	model = MicrophoneArrayTimeDelaysToPosition(num_microphones=8, num_output_slices=1)
 	train(model, X_train, y_train)

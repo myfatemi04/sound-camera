@@ -182,7 +182,8 @@ def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 	processor = SoundPreprocessorMultiChannel(
 		16000,
 		len(first_array_microphone_data.channel_filenames),
-		1
+		1,
+		10
 	)
 
 	timestamps: List[float] = []

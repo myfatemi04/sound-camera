@@ -37,12 +37,12 @@ class SoundPreprocessorSingleChannel:
 					self.impulse_start_frame = self.frame_number
 
 class SoundPreprocessorMultiChannel:
-	def __init__(self, sample_rate: int, num_channels: int, db_jump_minimum: float):
+	def __init__(self, sample_rate: int, num_channels: int, db_jump_minimum: float, db_window_size: int):
 		self.sample_rate = sample_rate
 		self.individual_preprocessors = [
 			SoundPreprocessorSingleChannel(
 				sample_rate,
-				SlidingDBProcessor(100, sample_rate),
+				SlidingDBProcessor(db_window_size, sample_rate),
 				db_jump_minimum
 			)
 			for _ in range(num_channels)
