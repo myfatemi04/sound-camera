@@ -181,9 +181,7 @@ def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 	# spec = Spectrometer(fft_size=11)
 	processor = SoundPreprocessorMultiChannel(
 		16000,
-		len(first_array_microphone_data.channel_filenames),
-		1,
-		10
+		len(first_array_microphone_data.channel_filenames)
 	)
 
 	timestamps: List[float] = []
@@ -194,11 +192,13 @@ def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 	# list of (theta, phi)
 	all_angles: List[Tuple[float, float]] = []
 
-	sample_rate = 16000
+	# sample_rate = 16000
 
 	print("initialized; iterating over synchronized data")
 
 	import time
+
+	latest_impulse_frame = 0
 
 	tstart = time.time()
 	for timestamp, all_frames, position_indexes \
@@ -228,12 +228,20 @@ def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 
 		impulse_starts = [p.impulse_start_frame for p in processor.individual_preprocessors]
 		earliest_start = impulse_starts[0]
+		last_latest_impulse_frame = latest_impulse_frame
 		for start in impulse_starts:
 			if start is None:
 				break
 
+			# if start <= last_latest_impulse_frame:
+			# 	break
+
 			if start < earliest_start:
 				earliest_start = start
+			
+			# keep track
+			if start > latest_impulse_frame:
+				latest_impulse_frame = start
 		else:
 			timestamps.append(timestamp)
 			# list of time differences
@@ -250,13 +258,17 @@ def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 	# there are 8 microphones. first has a value for the impulse frame number, second has a value for all dbs
 	np_timestamps = np.array(timestamps, dtype=np.float32)
 	np_X = np.array(all_impulse_starts, dtype=np.int32)
-	np_db = np.array([
-		p.db_stream.history
+	np_y = np.array(all_angles, dtype=np.float32)
+	np_db_short_term = np.array([
+		p.db_history_short_term
 		for p in processor.individual_preprocessors
 	], dtype=np.float32)
-	np_y = np.array(all_angles, dtype=np.float32)
+	np_db_long_term = np.array([
+		p.db_history_long_term
+		for p in processor.individual_preprocessors
+	], dtype=np.float32)
 
-	return np_timestamps, np_X, np_db, np_y
+	return np_timestamps, (np_X, np_y), (np_db_short_term, np_db_long_term)
 
 
 def filter_training_data(

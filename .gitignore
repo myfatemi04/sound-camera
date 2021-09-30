@@ -1,3 +1,4 @@
 *.js
 av163_annotated
 __pycache__
+data.pkl

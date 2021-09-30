@@ -35,12 +35,14 @@ def test_train():
 		
 		return v
 
-	timestamps, all_impulse_frames, all_db, all_angles = load()
+	# timestamps, (all_impulse_frames, all_angles), (all_db_short_term, all_db_long_term) = load()
 
-	# timestamps, all_impulse_frames, all_db, all_angles = generate_impulses_db_and_angles(dataset)
-	# save(timestamps, all_impulse_frames, all_db, all_angles)
+	timestamps, (all_impulse_frames, all_angles), (all_db_short_term, all_db_long_term) = generate_impulses_db_and_angles(dataset)
+	save(timestamps, (all_impulse_frames, all_angles), (all_db_short_term, all_db_long_term))
 
 	# _, frames = dataset.microphone_array_data_multiple_arrays[0].read_frames()
+
+	print(all_impulse_frames)
 
 	last_theta = found = i = 0
 	while found < 10 and i < len(all_angles):
@@ -49,24 +51,29 @@ def test_train():
 
 		earliest_impulse_index = np.argmin(impulse_frames)
 
-		padding = 25
+		padding = 100
 		window_start = max(0, min(impulse_frames) - padding)
-		window_end = min(all_db.shape[1], max(impulse_frames) + padding)
+		window_end = min(all_db_short_term.shape[1], max(impulse_frames) + padding)
 
 		if theta != last_theta:
 			# found a unique part
 			# this array contains the frames for each microphone in this section of interest
 			earliest_detection_theta = first_array_microphone_index_to_angle_deg[earliest_impulse_index]
-			section_frames = all_db[:, window_start:window_end]
-			print(i, window_start, window_end, f"true theta: {theta * 180 / np.pi:.2f}, earliest detection theta: {earliest_detection_theta:.2f}")
+			section_db10 = all_db_short_term[:, window_start:window_end]
+			section_db25 = all_db_long_term[:, window_start:window_end]
+			# section_frames = frames[:, window_start:window_end]
+			print(i, window_start, window_end, f"true theta: {theta * 180 / np.pi:.2f}, earliest detection theta: {earliest_detection_theta:.2f}", impulse_frames)
 
 			import matplotlib.pyplot as plt
 
 			plt.clf()
 
-			for j in range(len(all_db)):
-				plt.subplot(len(all_db), 1, j + 1)
-				plt.plot(section_frames[j], color='red' if j == earliest_impulse_index else 'blue')
+			channel_count = section_db10.shape[0]
+			for j in range(channel_count):
+				plt.subplot(channel_count, 1, j + 1)
+				# plt.plot(section_frames[j], color='black')
+				plt.plot(section_db10[j], color='red' if j == earliest_impulse_index else 'blue')
+				plt.plot(section_db25[j], color='black')
 				plt.axvline(impulse_frames[j] - window_start, color='green')
 			
 			plt.show()
