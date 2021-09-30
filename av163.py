@@ -171,7 +171,7 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 	return AV163AnnotatedDataset(microphone_array_data, positional_data)
 
 
-def generate_training_data(dataset: AV163AnnotatedDataset):
+def generate_impulses_db_and_angles(dataset: AV163AnnotatedDataset):
 	"""
 	Generates training data in the form `(timestamp[], (differences, intensities)[], angular position[])`
 	"""
@@ -189,9 +189,9 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 	# # list of ([differences1, differences2, ...], ([intensities1, intensities2, ...]))
 	# X: List[Tuple[List[np.ndarray], List[np.ndarray]]] = []
 	# list of (impulse start1, impulse start2, ...)
-	X: List[np.ndarray] = []
+	all_impulse_starts: List[np.ndarray] = []
 	# list of (theta, phi)
-	y: List[Tuple[float, float]] = []
+	all_angles: List[Tuple[float, float]] = []
 
 	sample_rate = 16000
 
@@ -236,22 +236,26 @@ def generate_training_data(dataset: AV163AnnotatedDataset):
 		else:
 			timestamps.append(timestamp)
 			# list of time differences
-			X.append([(start - earliest_start) / sample_rate for start in impulse_starts])
+			all_impulse_starts.append(impulse_starts)
 			# note: only uses the first positional data stream for the y
-			y.append(
+			all_angles.append(
 				positions_angular[0]
 			)
 			
 	tend = time.time()
 	print("elapsed:", tend - tstart)
 
-	# shapes are (6056,) (6056, 8) (6056, 2)
-	# there are 8 microphones.
+	# shapes are (6056,) (6056, 8) (6056, 8) (6056, 2)
+	# there are 8 microphones. first has a value for the impulse frame number, second has a value for all dbs
 	np_timestamps = np.array(timestamps, dtype=np.float32)
-	np_X = np.array(X, dtype=np.float32)
-	np_y = np.array(y, dtype=np.float32)
+	np_X = np.array(all_impulse_starts, dtype=np.int32)
+	np_db = np.array([
+		p.db_stream.history
+		for p in processor.individual_preprocessors
+	], dtype=np.float32)
+	np_y = np.array(all_angles, dtype=np.float32)
 
-	return np_timestamps, np_X, np_y
+	return np_timestamps, np_X, np_db, np_y
 
 
 def filter_training_data(

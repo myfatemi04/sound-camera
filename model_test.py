@@ -8,7 +8,7 @@ def test_train():
 	from sklearn.model_selection import train_test_split
 
 	from av163 import (first_array_microphone_index_to_angle_deg,
-	                   generate_training_data, load_annotated_dataset_from_path)
+	                   generate_impulses_db_and_angles, load_annotated_dataset_from_path)
 	from model import MicrophoneArrayTimeDelaysToPosition, test, train
 
 	print("starting load_annotated_dataset_from_path()")
@@ -22,50 +22,57 @@ def test_train():
 	import pickle
 
 	def save(timestamps, X, y):
-		with open('timestamps.pkl', 'wb') as timestamps_file:
-			pickle.dump(timestamps, timestamps_file) 
-
-		with open("X.pkl", "wb") as X_file:
-			pickle.dump(X, X_file)
-
-		with open("y.pkl", "wb") as y_file:
-			pickle.dump(y, y_file)
+		with open('data.pkl', 'wb') as timestamps_file:
+			pickle.dump((timestamps, X, y), timestamps_file) 
 
 		print("saved data")
 
 	def load():
-		with open('timestamps.pkl', 'rb') as tp:
-			timestamps = pickle.load(tp) 
-
-		with open("X.pkl", "rb") as xp:
-			X = pickle.load(xp)
-
-		with open("y.pkl", "rb") as yp:
-			y = pickle.load(yp)
+		with open('data.pkl', 'rb') as tp:
+			timestamps, X, y = pickle.load(tp) 
 
 		print("loaded data")
 		
 		return timestamps, X, y
 
-	# timestamps, X, y = load()
+	# timestamps, all_impulse_starts, all_db, all_angles = load()
 
-	timestamps, X, y = generate_training_data(dataset)
-	save(timestamps, X, y)
+	timestamps, all_impulse_starts, all_db, all_angles = generate_impulses_db_and_angles(dataset)
+	save(timestamps, all_impulse_starts, all_db, all_angles)
+
+	# _, frames = dataset.microphone_array_data_multiple_arrays[0].read_frames()
 
 	last_theta = found = i = 0
-	while found < 10 and i < len(y):
-		time_delays = X[i]
-		theta = y[i][0]
-		print(max(time_delays))
+	while found < 10 and i < len(all_angles):
+		impulse_starts = all_impulse_starts[i]
+		theta = all_angles[i][0]
+
+		window_start = max(0, min(impulse_starts) - 10)
+		window_end = min(all_db.shape[1], max(impulse_starts) + 10)
+
 		if theta != last_theta:
-			first_detection_microphone_index = time_delays.argmin()
-			estimate_deg = first_array_microphone_index_to_angle_deg[first_detection_microphone_index]
-			print(f"th_d1: {estimate_deg}, th_true: {theta * 180 / np.pi:.2f}")
+			# found a unique part
+			# this array contains the frames for each microphone in this section of interest
+			print(all_db.shape)
+
+			section_frames = all_db[:, window_start:window_end]
+			print(window_start, window_end)
+
+			import matplotlib.pyplot as plt
+
+			plt.clf()
+
+			for i in range(len(all_db)):
+				plt.subplot(len(all_db), 1, i + 1)
+				plt.plot(section_frames[i])
+			
+			plt.show()
+			
 			last_theta = theta
 			found += 1
 		i += 1
 
-	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, X, y, test_size=0.2)
+	ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, all_impulse_starts, all_angles, test_size=0.2)
 
 	model = MicrophoneArrayTimeDelaysToPosition(num_microphones=8, num_output_slices=1)
 	train(model, X_train, y_train)
