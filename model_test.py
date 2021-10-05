@@ -38,6 +38,7 @@ def test_train():
 		return v
 
 	waveforms, positions = create_stream(dataset)
+	r = 0
 
 	# ts_train, ts_test, X_train, X_test, y_train, y_test = train_test_split(timestamps, all_impulse_frames, all_angles, test_size=0.2)
 
