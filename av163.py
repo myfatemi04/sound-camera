@@ -13,6 +13,10 @@ class AV163MicrophoneArrayData:
 		self.channel_filenames = channel_filenames
 		self.center_xyz = center_xyz
 		self.sample_rate = sample_rate
+
+	@property
+	def num_microphones(self):
+		return len(self.channel_filenames)
 	
 	def read_frames(self) -> Tuple[np.ndarray, np.ndarray]:
 		"""
@@ -74,6 +78,24 @@ class AV163SinglePositionalData:
 	def relative_to_xyz(self, xyz: Tuple[float, float, float]):
 		return AV163SinglePositionalData(self.timestamps, self.xyz - xyz)
 
+	def to_spherical_frames(self, sample_rate: int):
+		"""
+		Returns an array of shape [num_frames, 3]
+		containing the rho, theta, and phi coordinates of each frame.
+		"""
+		frames = np.empty((int(self.timestamps[-1] * sample_rate), 3), dtype=np.float32)
+		last_timestamp = 0
+
+		for timestamp, xyz in zip(self.timestamps, self.xyz):
+			last_frame = int(last_timestamp * sample_rate)
+			current_frame = int(timestamp * sample_rate)
+
+			frames[last_frame:current_frame] = xyz_to_spherical(xyz)
+
+			last_timestamp = timestamp
+
+		return frames
+
 class AV163AnnotatedDataset:
 	def __init__(
 		self,
@@ -90,8 +112,8 @@ def iterate_synchronized_data(
 ) -> Generator[Tuple[float, np.ndarray, Tuple[int, ...]], None, None]:
 	"""
 	Reads `chunk_length` samples from each channel file.
-	Yields the current timestamp, the array of frames, and the earlier
-	indexes of the positional data that with a timestamp >= the start time
+	Yields the current timestamp, the array of frames, and the earliest
+	*indexes* of the positional data that with a timestamp >= the start time
 	of the microphone array data.
 	"""
 
@@ -320,4 +342,31 @@ def filter_training_data(
 		np.array(filtered_y, dtype=np.float32)
 
 first_array_microphone_index_to_angle_deg = [((i + 4) % 8) * 45 for i in range(8)]
-# first_array_microphone_index_to_angle = [np.pi * ((i + 4) % 8) / 4 for i in range(8)]
+
+def create_stream(dataset: AV163AnnotatedDataset):
+	"""
+	Creates waveforms and corresponding positional data.
+	Returns:
+	- waveforms: array of shape (num_microphones, num_frames)
+	- positional_data: array of shape (num_positions, num_frames, 3)
+	
+	...where the three values in position_data correspond to rho, phi, and theta, respectively.
+	"""
+
+	first_mic_array = dataset.microphone_array_data_multiple_arrays[0]
+	
+	_, all_waveforms = first_mic_array.read_frames()
+	num_frames = all_waveforms.shape[1]
+	all_positions = np.empty((len(dataset.positional_data), num_frames, 3), dtype=np.float32)
+
+	for i, positional_data in enumerate(dataset.positional_data):
+		positional_frames = positional_data.to_spherical_frames(first_mic_array.sample_rate)
+		if len(positional_frames) > num_frames:
+			all_positions[i] = positional_frames[:num_frames]
+		else:
+			new_frames = num_frames - len(positional_frames)
+			all_positions[i] = np.c_[positional_frames, np.zeros((new_frames, 3))]
+
+	print(all_waveforms.shape, all_positions.shape)
+
+	return all_waveforms, all_positions
