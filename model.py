@@ -1,94 +1,99 @@
-from typing import Union
-
 import numpy as np
 import torch
 
 
-class MicrophoneArrayIntensitiesToPosition(torch.nn.Module):
+class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 	"""
-	Converts microphone array intensities and time delays to a position.
-	The position is based on a coarse location, which specifies the region,
-	and an azimuthal angle, and a polar angle.
+	Converts a n waveforms into n likelihood channels.
+	In is a tensor of shape (batch_size, num_waveforms, num_frames), and
+	out is a tensor of shape (batch_size, num_waveforms, num_frames). The
+	only difference is that the input tensor is for voltage,
+	and the output tensor is the likelihood of a sound coming
+	from that direction.
+
+	The "likelihood" is measured as 1 - sigmoid(((true angle - estimated angle) / radius) ** 2).
+	This produces a bell-shaped curve, with a width adjustable by the radius hyperparameter.
+
+	This is based on 
+
+	MODEL ARCHITECTURE:
+	```text
+	Input
+	Conv1D of kernel size 7, stride 1, padding 3, with 32 features.
+	MaxPool1D of kernel size 2, stride 2.
+	ReLU.
+
+	Conv1D of kernel size 3, stride 1, padding 1, with 16 features.
+	Conv1D of kernel size 3, stride 1, padding 1, with 8 features.
+	ReLU.
+	```
 	"""
 
-	def __init__(self, num_microphones: int, num_output_slices: int):
+	def __init__(self, num_input_channels: int):
 		super().__init__()
 
-		self.dense_0 = torch.nn.Linear(num_microphones * 2, 6)
-		self.output = torch.nn.Linear(6, num_output_slices * 2)
-	
-	def forward(self, intensities_and_delays: torch.Tensor):
-		"""
-		Dense --> Dense --> Dense --> Output
-		"""
-		x = self.dense_0(intensities_and_delays)
-		# x = torch.nn.functional.relu(x)
-		# x = self.dense_1(x)
-		# x = torch.nn.functional.relu(x)
-		# x = self.dense_2(x)
-		x = torch.nn.functional.relu(x)
-		x = self.output(x)
-		return x
+		self.conv1d_1 = torch.nn.Conv1d(num_input_channels, 32, 7, stride=1, padding=3)
 
-class MicrophoneArrayTimeDelaysToPosition(torch.nn.Module):
-	"""
-	Converts microphone array time delays to a position.
-	The position is based on a coarse location, which specifies the region,
-	and an azimuthal angle, and a polar angle.
-	"""
+		self.conv1d_2 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
+		self.conv1d_3 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
 
-	def __init__(self, num_microphones: int, num_output_slices: int):
-		super().__init__()
+	def forward(self, x: torch.Tensor):
+		x = self.conv1d_1(x)
+		# x = torch.nn.functional.max_pool1d(x, 2, 2)
+		x = torch.relu(x)
 
-		self.dense_0 = torch.nn.Linear(num_microphones, 6)
-		self.output = torch.nn.Linear(6, num_output_slices * 2)
+		x = self.conv1d_2(x)
+		x = self.conv1d_3(x)
 
-	def forward(self, delays: torch.Tensor):
-		"""
-		Dense --> Dense --> Dense --> Output
-		Input is [delay1, delay2, ..., delayN]
-		where N is the number of microphones.
-		"""
-		x = self.dense_0(delays)
-		x = torch.nn.functional.relu(x)
-		x = self.output(x)
+		# how could this be nan?
+
+		x = torch.sigmoid(x)
+		
 		return x
 
 
-def loss_fn(predicted_positions_batch: torch.Tensor, actual_positions_batch: torch.Tensor):
-	"""
-	Loss function for the model. For each position, the loss is
-	sin (azimuthal angle difference) * sin (polar angle difference / 2)
+def positional_data_to_likelihoods(positional_data: np.ndarray) -> np.ndarray:
+	angles = np.array([
+		np.pi * (i + 4) / 4
+		for i in range(8)
+	])
 
-	As both differences between angles trend to 0, the loss trends to 0.
-	"""
-	return torch.mean(torch.abs(
-			torch.sin(predicted_positions_batch[:, 0] - actual_positions_batch[:, 0])
-		# * torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2)
-	))
+	thetas = positional_data[:, :, 2]
 
-def loss_fn_sum(predicted_positions_batch: torch.Tensor, actual_positions_batch: torch.Tensor):
-	"""
-	Loss function for the model. For each position, the loss is
-	sin (azimuthal angle difference) * sin (polar angle difference / 2)
+	angle_similarities = np.array([
+		(np.cos(thetas - angles[mic]) + 1) / 2
+		for mic in range(8)
+	])
 
-	As both differences between angles trend to 0, the loss trends to 0.
+	# angle_similarities = np.cos(thetas - angles)
+
+	return angle_similarities
+
+
+def loss_fn(y_pred: torch.Tensor, positional_data: torch.Tensor):
 	"""
+	y_pred is a tensor of shape (batch_size, num_waveforms, num_frames)
+	positional_data is a tensor of the same shape. Uses cross entropy loss.
+
+	This requires that y_pred is scaled from 0 - 1. The last layer of the network
+	should be a sigmoid.
+	"""
+
 	return torch.mean(
-			torch.abs(torch.sin(predicted_positions_batch[:, 0] - actual_positions_batch[:, 0]))
-		+ torch.abs(torch.sin((predicted_positions_batch[:, 1] - actual_positions_batch[:, 1]) / 2))
+		positional_data * torch.log(y_pred)
+		+ (1 - positional_data) * torch.log(1 - y_pred)
 	)
 
 
 def train(
-	model: Union[MicrophoneArrayIntensitiesToPosition, MicrophoneArrayTimeDelaysToPosition],
+	model: torch.nn.Module,
 	X_train: np.ndarray,
-	y_train: np.ndarray
+	y_train: np.ndarray,
+	epochs = 5,
+	batch_size = 32,
 ):
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-	
-	epochs = 40
-	batch_size = 32
+
 	for epoch in range(epochs):
 		running_loss = 0.0
 		num_batches = 0
@@ -109,7 +114,7 @@ def train(
 		print(f"Epoch {epoch}: Loss {running_loss / num_batches}")
 
 
-def test(model: MicrophoneArrayIntensitiesToPosition, X_test: np.ndarray, y_test: np.ndarray):
+def test(model: torch.nn.Module, X_test: np.ndarray, y_test: np.ndarray):
 	batch_size = 32
 	total_loss = 0.0
 	num_batches = 0
@@ -123,8 +128,6 @@ def test(model: MicrophoneArrayIntensitiesToPosition, X_test: np.ndarray, y_test
 			loss = loss_fn(y_batch_pred, y_batch_actual)
 			total_loss += loss.item()
 			num_batches += 1
-
-		print(f"Validation loss: {total_loss / num_batches}")
 
 	return total_loss / num_batches
 
