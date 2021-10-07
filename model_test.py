@@ -10,7 +10,7 @@ from model import (MicrophoneArrayWaveformToLikelihoods,
 
 
 def test_train():
-	prefix = 'seq03-1p-0000'
+	prefix = 'seq01-1p-0000'
 	dataset_path = 'av163_annotated/' + prefix
 	dataset = load_annotated_dataset_from_path(dataset_path, prefix)
 
@@ -36,12 +36,11 @@ def test_train():
 		waveform = waveforms[:, x:x+window_length]
 		likelihood = likelihoods[:, x:x+window_length]
 
-		waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
+		if (np.max(waveform) - np.min(waveform)) > 0:
+			waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
 
-		Waveforms.append(waveform)
-		Likelihoods.append(likelihood)
-
-	# Here: maybe check for decibel level?
+			Waveforms.append(waveform)
+			Likelihoods.append(likelihood)
 
 	# Shapes are (num_instances, num_microphones, window_length)
 	Waveforms = np.array(Waveforms, dtype=np.float32)
