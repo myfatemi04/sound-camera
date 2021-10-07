@@ -32,26 +32,15 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 	def __init__(self, num_input_channels: int):
 		super().__init__()
 
-		self.conv1d_1 = torch.nn.Conv1d(num_input_channels, 64, 7, stride=1, padding=3)
+		self.conv1d_1 = torch.nn.Conv1d(num_input_channels, 32, 15, stride=1, padding=7)
 
-		self.conv1d_2 = torch.nn.Conv1d(64, 32, 3, stride=1, padding=1)
-		self.conv1d_3 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
-		self.conv1d_4 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
+		self.conv1d_2 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
+		self.conv1d_3 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
 
 	def forward(self, x: torch.Tensor):
 		x = self.conv1d_1(x)
-
-		if np.isnan(x[0, 0, 0].item()):
-			for name, param in self.conv1d_1.named_parameters():
-				print(name, param)
-
-		x = torch.relu(x)
-
-		x = self.conv1d_2(x)
-		x = self.conv1d_3(x)
-		x = self.conv1d_4(x)
-
-		x = torch.sigmoid(x)
+		x = torch.relu(self.conv1d_2(x))
+		x = torch.sigmoid(self.conv1d_3(x))
 		
 		return x
 
@@ -68,8 +57,6 @@ def positional_data_to_likelihoods(positional_data: np.ndarray) -> np.ndarray:
 		(np.cos(thetas - angles[mic]) + 1) / 2
 		for mic in range(8)
 	])
-
-	# angle_similarities = np.cos(thetas - angles)
 
 	return angle_similarities
 
@@ -123,13 +110,13 @@ def train(
 
 def test(model: torch.nn.Module, X_test: np.ndarray, y_test: np.ndarray):
 	batch_size = 32
-	total_loss = 0.0
+	total_loss = 0
 	num_batches = 0
 
 	with torch.no_grad():
 		for batch_start in range(0, len(X_test), batch_size):
-			X_batch        = torch.tensor(X_test[batch_start:batch_start + batch_size], requires_grad=True)
-			y_batch_actual = torch.tensor(y_test[batch_start:batch_start + batch_size], requires_grad=True)
+			X_batch        = torch.tensor(X_test[batch_start:batch_start + batch_size])
+			y_batch_actual = torch.tensor(y_test[batch_start:batch_start + batch_size])
 
 			y_batch_pred = model(X_batch)
 			loss = loss_fn(y_batch_pred, y_batch_actual)

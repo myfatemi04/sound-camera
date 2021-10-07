@@ -25,7 +25,7 @@ def test_train():
 
 	# Chop up waveforms and likelihoods so we can make a training set
 	# Length of each window will be 256 frames
-	window_length = 4096
+	window_length = 1024
 	frame_count = waveforms.shape[-1]
 	Waveforms = []
 	Likelihoods = []
@@ -52,7 +52,7 @@ def test_train():
 	accuracies = []
 	for train_indexes, test_indexes in kfold.split(Waveforms):
 		model = MicrophoneArrayWaveformToLikelihoods(8)
-		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=5)
+		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=5, batch_size=256)
 		accuracy = test(model, Waveforms[test_indexes], Likelihoods[test_indexes])
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)
@@ -62,14 +62,7 @@ def test_train():
 			true_values = Likelihoods[test_indexes]
 
 			plt.tight_layout()
-			plt.subplots_adjust(
-				left   = 0.125, # the left side of the subplots of the figure
-				right  = 0.9,   # the right side of the subplots of the figure
-				bottom = 0.1,   # the bottom of the subplots of the figure
-				top    = 0.9,   # the top of the subplots of the figure
-				wspace = 0.5,   # the amount of width reserved for blank space between subplots
-				hspace = 0.5,   # the amount of height reserved for white space between subplots
-			)
+			plt.subplots_adjust(wspace=0.5, hspace=0.5)
 
 			for x in range(8):
 				plt.subplot(2, 4, x+1)
