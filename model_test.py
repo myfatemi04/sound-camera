@@ -1,11 +1,13 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 from sklearn.model_selection import KFold
 
 from av163 import create_stream, load_annotated_dataset_from_path
 from model import (MicrophoneArrayWaveformToLikelihoods,
                    positional_data_to_likelihoods, test, train)
+
 
 def test_train():
 	prefix = 'seq03-1p-0000'
@@ -50,32 +52,34 @@ def test_train():
 	accuracies = []
 	for train_indexes, test_indexes in kfold.split(Waveforms):
 		model = MicrophoneArrayWaveformToLikelihoods(8)
-		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=1)
+		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=5)
 		accuracy = test(model, Waveforms[test_indexes], Likelihoods[test_indexes])
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)
 
-		import torch
-		pred = model(torch.tensor([Waveforms[0]]))
+		with torch.no_grad():
+			pred_values = model(torch.tensor(Waveforms[test_indexes])).detach().numpy()
+			true_values = Likelihoods[test_indexes]
 
-		prediction = pred[0].detach().numpy()
+			plt.tight_layout()
+			plt.subplots_adjust(
+				left   = 0.125, # the left side of the subplots of the figure
+				right  = 0.9,   # the right side of the subplots of the figure
+				bottom = 0.1,   # the bottom of the subplots of the figure
+				top    = 0.9,   # the top of the subplots of the figure
+				wspace = 0.5,   # the amount of width reserved for blank space between subplots
+				hspace = 0.5,   # the amount of height reserved for white space between subplots
+			)
 
-		from scipy import stats
+			for x in range(8):
+				plt.subplot(2, 4, x+1)
+				plt.title("Microphone " + str(x + 1))
+				plt.plot([0, 1], [0, 1], color='blue')
+				plt.scatter(true_values[x], pred_values[x], color='red')
+				plt.xlabel("True")
+				plt.ylabel("Predicted")
 
-		for x, prediction_0 in enumerate(prediction):
-			ninety_five = stats.t.interval(0.95, len(prediction_0) - 1, loc=np.mean(prediction_0), scale=stats.sem(prediction_0))
-			print(ninety_five, np.mean(Likelihoods[0][x]))
-
-		print("Predicted:", pred[0])
-		print("Actual:", Likelihoods[0])
-
-		for x in range(8):
-			plt.subplot(8, 1, x+1)
-			plt.plot(prediction[x], color='red')
-			plt.plot(Likelihoods[0][x], color='black')
-			plt.title("Microphone " + str(x + 1))
-
-		plt.show()
+			plt.show()
 
 	print("Average validation loss:", np.mean(accuracies))
 

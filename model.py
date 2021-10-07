@@ -32,10 +32,11 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 	def __init__(self, num_input_channels: int):
 		super().__init__()
 
-		self.conv1d_1 = torch.nn.Conv1d(num_input_channels, 32, 7, stride=1, padding=3)
+		self.conv1d_1 = torch.nn.Conv1d(num_input_channels, 64, 7, stride=1, padding=3)
 
-		self.conv1d_2 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
-		self.conv1d_3 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
+		self.conv1d_2 = torch.nn.Conv1d(64, 32, 3, stride=1, padding=1)
+		self.conv1d_3 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
+		self.conv1d_4 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
 
 	def forward(self, x: torch.Tensor):
 		x = self.conv1d_1(x)
@@ -44,13 +45,11 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 			for name, param in self.conv1d_1.named_parameters():
 				print(name, param)
 
-		# x = torch.nn.functional.max_pool1d(x, 2, 2)
 		x = torch.relu(x)
 
 		x = self.conv1d_2(x)
 		x = self.conv1d_3(x)
-
-		# how could this be nan?
+		x = self.conv1d_4(x)
 
 		x = torch.sigmoid(x)
 		
@@ -119,7 +118,7 @@ def train(
 			running_loss += loss.item()
 			num_batches += 1
 
-		print(f"Epoch {epoch}: Loss {running_loss / num_batches}")
+		print(f"Epoch {epoch+1}: Loss {running_loss / num_batches}")
 
 
 def test(model: torch.nn.Module, X_test: np.ndarray, y_test: np.ndarray):
