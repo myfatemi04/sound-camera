@@ -39,6 +39,11 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 
 	def forward(self, x: torch.Tensor):
 		x = self.conv1d_1(x)
+
+		if np.isnan(x[0, 0, 0].item()):
+			for name, param in self.conv1d_1.named_parameters():
+				print(name, param)
+
 		# x = torch.nn.functional.max_pool1d(x, 2, 2)
 		x = torch.relu(x)
 
@@ -79,10 +84,13 @@ def loss_fn(y_pred: torch.Tensor, positional_data: torch.Tensor):
 	should be a sigmoid.
 	"""
 
-	return torch.mean(
-		positional_data * torch.log(y_pred)
-		+ (1 - positional_data) * torch.log(1 - y_pred)
-	)
+	predicted_means = torch.mean(y_pred, dim=2)
+	actual_means = torch.mean(positional_data, dim=2)
+
+	crossentropy = actual_means * -torch.log(predicted_means) + (1 - actual_means) * -torch.log(1 - predicted_means)
+
+	loss = torch.mean(crossentropy)
+	return loss
 
 
 def train(

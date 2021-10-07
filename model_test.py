@@ -23,7 +23,7 @@ def test_train():
 
 	# Chop up waveforms and likelihoods so we can make a training set
 	# Length of each window will be 256 frames
-	window_length = 1024
+	window_length = 4096
 	frame_count = waveforms.shape[-1]
 	Waveforms = []
 	Likelihoods = []
@@ -31,8 +31,13 @@ def test_train():
 		if x + window_length > frame_count:
 			break
 
-		Waveforms.append(waveforms[:, x:x+window_length])
-		Likelihoods.append(likelihoods[:, x:x+window_length])
+		waveform = waveforms[:, x:x+window_length]
+		likelihood = likelihoods[:, x:x+window_length]
+
+		waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
+
+		Waveforms.append(waveform)
+		Likelihoods.append(likelihood)
 
 	# Here: maybe check for decibel level?
 
@@ -52,10 +57,25 @@ def test_train():
 
 		import torch
 		pred = model(torch.tensor([Waveforms[0]]))
-		print(torch.sum(pred))
 
-		print("Predicted:", pred)
+		prediction = pred[0].detach().numpy()
+
+		from scipy import stats
+
+		for x, prediction_0 in enumerate(prediction):
+			ninety_five = stats.t.interval(0.95, len(prediction_0) - 1, loc=np.mean(prediction_0), scale=stats.sem(prediction_0))
+			print(ninety_five, np.mean(Likelihoods[0][x]))
+
+		print("Predicted:", pred[0])
 		print("Actual:", Likelihoods[0])
+
+		for x in range(8):
+			plt.subplot(8, 1, x+1)
+			plt.plot(prediction[x], color='red')
+			plt.plot(Likelihoods[0][x], color='black')
+			plt.title("Microphone " + str(x + 1))
+
+		plt.show()
 
 	print("Average validation loss:", np.mean(accuracies))
 
