@@ -168,7 +168,7 @@ def create_stream(dataset: AV163AnnotatedDataset):
 	Creates waveforms and corresponding positional data.
 	Returns:
 	- waveforms: array of shape (num_microphones, num_frames)
-	- positional_data: array of shape (num_positions, num_frames, 3)
+	- positional_data: array of shape (num_positions, num_frames, 3); spherical
 	
 	...where the three values in position_data correspond to rho, phi, and theta, respectively.
 	"""
@@ -186,7 +186,5 @@ def create_stream(dataset: AV163AnnotatedDataset):
 		else:
 			new_frames = num_frames - len(positional_frames)
 			all_positions[i] = np.concatenate((positional_frames, np.zeros((new_frames, 3))), axis=0)
-
-	print(all_waveforms.shape, all_positions.shape)
 
 	return all_waveforms, all_positions
