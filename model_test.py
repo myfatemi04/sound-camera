@@ -10,7 +10,7 @@ from model import (MicrophoneArrayWaveformToLikelihoods,
 
 
 def test_train():
-	prefix = 'seq01-1p-0000'
+	prefix = 'seq45-3p-1111'
 	dataset_path = 'av163_annotated/' + prefix
 	dataset = load_annotated_dataset_from_path(dataset_path, prefix)
 
@@ -21,7 +21,7 @@ def test_train():
 	# likelihoods[microphone #][position stream #][frame #]
 	likelihoods = positional_data_to_likelihoods(positions)
 	# likelihoods[microphone #][frame #]
-	likelihoods = np.sum(likelihoods, axis=1)
+	likelihoods = np.sum(likelihoods, axis=1) / likelihoods.shape[1]
 
 	# Chop up waveforms and likelihoods so we can make a training set
 	# Length of each window will be 256 frames
@@ -35,6 +35,10 @@ def test_train():
 
 		waveform = waveforms[:, x:x+window_length]
 		likelihood = likelihoods[:, x:x+window_length]
+
+		max_db = np.max(waveform) - np.min(waveform)
+		if max_db == 0:
+			continue
 
 		if (np.max(waveform) - np.min(waveform)) > 0:
 			waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
@@ -51,27 +55,29 @@ def test_train():
 	accuracies = []
 	for train_indexes, test_indexes in kfold.split(Waveforms):
 		model = MicrophoneArrayWaveformToLikelihoods(8)
-		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=5, batch_size=256)
+		train(model, Waveforms[train_indexes], Likelihoods[train_indexes], epochs=16, batch_size=256)
 		accuracy = test(model, Waveforms[test_indexes], Likelihoods[test_indexes])
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)
 
-		with torch.no_grad():
-			pred_values = model(torch.tensor(Waveforms[test_indexes])).detach().numpy()
-			true_values = Likelihoods[test_indexes]
+		show_plots = True
+		if show_plots:
+			with torch.no_grad():
+				pred_values = model(torch.tensor(Waveforms[test_indexes])).detach().numpy()
+				true_values = Likelihoods[test_indexes]
 
-			plt.tight_layout()
-			plt.subplots_adjust(wspace=0.5, hspace=0.5)
+				plt.tight_layout()
+				plt.subplots_adjust(wspace=0.5, hspace=0.5)
 
-			for x in range(8):
-				plt.subplot(2, 4, x+1)
-				plt.title("Microphone " + str(x + 1))
-				plt.plot([0, 1], [0, 1], color='blue')
-				plt.scatter(true_values[x], pred_values[x], color='red')
-				plt.xlabel("True")
-				plt.ylabel("Predicted")
+				for x in range(8):
+					plt.subplot(2, 4, x+1)
+					plt.title("Microphone " + str(x + 1))
+					plt.plot([0, 1], [0, 1], color='blue')
+					plt.scatter(true_values[x], pred_values[x], color='red')
+					plt.xlabel("True")
+					plt.ylabel("Predicted")
 
-			plt.show()
+				plt.show()
 
 	print("Average validation loss:", np.mean(accuracies))
 
