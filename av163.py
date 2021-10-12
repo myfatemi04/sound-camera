@@ -185,7 +185,7 @@ def create_stream(dataset: AV163AnnotatedDataset):
 			all_positions[i] = positional_frames[:num_frames]
 		else:
 			new_frames = num_frames - len(positional_frames)
-			all_positions[i] = np.c_[positional_frames, np.zeros((new_frames, 3))]
+			all_positions[i] = np.concatenate((positional_frames, np.zeros((new_frames, 3))), axis=0)
 
 	print(all_waveforms.shape, all_positions.shape)
 
