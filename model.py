@@ -40,7 +40,8 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 	def forward(self, x: torch.Tensor):
 		x = self.conv1d_1(x)
 		x = torch.relu(self.conv1d_2(x))
-		x = torch.sigmoid(self.conv1d_3(x))
+		x = torch.mean(self.conv1d_3(x), dim=2)
+		x = torch.sigmoid(x)
 		
 		return x
 
@@ -69,14 +70,11 @@ def loss_fn(y_pred: torch.Tensor, positional_data: torch.Tensor):
 	This requires that y_pred is scaled from 0 - 1. The last layer of the network
 	should be a sigmoid.
 	"""
-
-	predicted_means = torch.mean(y_pred, dim=2)
 	actual_means = torch.mean(positional_data, dim=2)
 
-	crossentropy = actual_means * -torch.log(predicted_means) + (1 - actual_means) * -torch.log(1 - predicted_means)
+	crossentropy = actual_means * -torch.log(y_pred) + (1 - actual_means) * -torch.log(1 - y_pred)
 
-	loss = torch.mean(crossentropy)
-	return loss
+	return torch.mean(crossentropy)
 
 
 def train(
