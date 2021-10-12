@@ -83,6 +83,8 @@ def train(
 	y_train: np.ndarray,
 	epochs = 5,
 	batch_size = 32,
+	loss_fn = loss_fn,
+	verbose = True
 ):
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
@@ -103,7 +105,8 @@ def train(
 			running_loss += loss.item()
 			num_batches += 1
 
-		print(f"Epoch {epoch+1}: Loss {running_loss / num_batches}")
+		if verbose:
+			print(f"Epoch {epoch+1}: Loss {running_loss / num_batches}")
 
 
 def test(model: torch.nn.Module, X_test: np.ndarray, y_test: np.ndarray):
