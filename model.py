@@ -2,7 +2,7 @@ import numpy as np
 import torch
 
 
-class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
+class MicrophoneArrayWaveformToAngle(torch.nn.Module):
 	"""
 	Converts a n waveforms into n likelihood channels.
 	In is a tensor of shape (batch_size, num_waveforms, num_frames), and
@@ -37,11 +37,15 @@ class MicrophoneArrayWaveformToLikelihoods(torch.nn.Module):
 		self.conv1d_2 = torch.nn.Conv1d(32, 16, 3, stride=1, padding=1)
 		self.conv1d_3 = torch.nn.Conv1d(16, 8, 3, stride=1, padding=1)
 
+		self.linear_1 = torch.nn.Linear(8, 1)
+
 	def forward(self, x: torch.Tensor):
 		x = self.conv1d_1(x)
 		x = torch.relu(self.conv1d_2(x))
 		x = torch.mean(self.conv1d_3(x), dim=2)
 		x = torch.sigmoid(x)
+		x = self.linear_1(x)
+		x = x.view(x.shape[0])
 		
 		return x
 
@@ -109,8 +113,13 @@ def train(
 			print(f"Epoch {epoch+1}: Loss {running_loss / num_batches}")
 
 
-def test(model: torch.nn.Module, X_test: np.ndarray, y_test: np.ndarray):
-	batch_size = 32
+def calculate_average_loss(
+	model: torch.nn.Module,
+	X_test: np.ndarray,
+	y_test: np.ndarray,
+	batch_size = 32,
+	loss_fn = loss_fn
+):
 	total_loss = 0
 	num_batches = 0
 
