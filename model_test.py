@@ -44,19 +44,32 @@ def create_chunks(waveforms, positions, chunk_size, min_db: float = 35):
 def test_train():
 	prefix = 'seq02-1p-0000'
 	dataset_path = 'av163_annotated/' + prefix
-	dataset = load_annotated_dataset_from_path(dataset_path, prefix)
+	root_dataset = load_annotated_dataset_from_path(dataset_path, prefix)
 
-	# waveforms[microphone #][frame #]
-	# positions[position stream #][frame #][x, y, z]
-	waveforms, positions = create_stream(dataset)
+	waveform_chunks = []
+	position_chunks = []
 
-	# Chop up waveforms and likelihoods so we can make a training set
-	window_size = 16000
+	# augment data by simulating microphone array rotations
+	for microphones_to_rotate_by in range(8):
+		dataset = root_dataset.simulate_microphone_array_rotation(microphones_to_rotate_by)
 
-	waveform_chunks, position_chunks = create_chunks(waveforms, positions, window_size)
-	# position_chunks[chunk][position stream #][frame] = [x, y, z]
-	position_chunks = position_chunks[:, :, 0]
-	# position_chunks[chunk][position stream #] = [x, y, z]
+		# waveforms[microphone #][frame #]
+		# positions[position stream #][frame #][x, y, z]
+		waveforms, positions = create_stream(dataset)
+
+		# Chop up waveforms and likelihoods so we can make a training set
+		window_size = 16000
+
+		waveform_chunks_, position_chunks_ = create_chunks(waveforms, positions, window_size)
+		# position_chunks[chunk][position stream #][frame] = [x, y, z]
+		position_chunks_ = position_chunks_[:, :, 0]
+		# position_chunks[chunk][position stream #] = [x, y, z]
+
+		waveform_chunks.extend(waveform_chunks_)
+		position_chunks.extend(position_chunks_)
+
+	waveform_chunks = np.array(waveform_chunks, dtype=np.float32)
+	position_chunks = np.array(position_chunks, dtype=np.float32)
 
 	kfold = KFold(n_splits=5, shuffle=True)
 
@@ -97,11 +110,11 @@ def test_train():
 					8
 				)
 
-				for i in range(8):
-					plt.subplot(2, 4, i + 1)
-					plt.scatter(true_coarse[:, i], pred_coarse[:, i])
+				for microphones_to_rotate_by in range(8):
+					plt.subplot(2, 4, microphones_to_rotate_by + 1)
+					plt.scatter(true_coarse[:, microphones_to_rotate_by], pred_coarse[:, microphones_to_rotate_by])
 					plt.plot([0, 1], [0, 1], 'k--')
-					plt.title(f"{i}")
+					plt.title(f"{microphones_to_rotate_by}")
 
 				plt.show()
 
