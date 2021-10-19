@@ -220,12 +220,15 @@ def fine_loss_fn(
 	# [batch] = loss
 	return torch.sum(distances * true_intensity_binary) / torch.sum(true_intensity_binary)
 
-def angles_and_distances_to_positions(angles: torch.Tensor, distances: torch.Tensor):
+def angles_and_distances_to_positions(angles_batch: torch.Tensor, distances_batch: torch.Tensor):
 	import math
 
-	adjusted_angles = angles + torch.arange(0, angles.shape[0]).to(angles.device) * (2 * math.pi / angles.shape[0])
+	regions = angles_batch.shape[1]
 
-	x = distances * torch.cos(adjusted_angles)
-	y = distances * torch.sin(adjusted_angles)
+	# adjusts angles from 0..1 to angles within the slice of the region
+	adjusted_angles = angles_batch + torch.arange(0, regions).to(angles_batch.device) * (2 * math.pi / regions)
+
+	x = distances_batch * torch.cos(adjusted_angles)
+	y = distances_batch * torch.sin(adjusted_angles)
 
 	return x, y
