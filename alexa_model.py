@@ -115,14 +115,66 @@ class AlexaNet(nn.Module):
 		
 		return coarse_likelihoods, angles, distances
 
-def coarse_loss(predicted_coarse_likelihoods: torch.Tensor, coarse_likelihoods: torch.Tensor):
+def active_positions_to_coarse_likelihoods(
+	# [speaker] = [x, y]
+	active_positions: torch.Tensor,
+	# [speaker] = intensity
+	active_position_intensities: torch.Tensor,
+	num_coarse_likelihoods: int
+):
+	import math
+
+	# [coarse region] = total intensity
+	total_intensities = torch.zeros(num_coarse_likelihoods)
+	
+	for (x, y), intensity in zip(active_positions, active_position_intensities):
+		# -2pi to 2pi radians
+		angle = math.atan2(y, x)
+		# 0 to 2pi radians
+		angle = angle + 2 * math.pi if angle < 0 else angle
+		# 0 to coarse region
+		coarse_region = int(angle / (2 * math.pi / num_coarse_likelihoods))
+
+		total_intensities[coarse_region] += intensity
+
+	return total_intensities
+
+def loss(
+	pred_coarse: torch.Tensor,
+	pred_angles: torch.Tensor,
+	pred_distances: torch.Tensor,
+	true_active_positions: torch.Tensor,
+	true_active_position_intensities: torch.Tensor,
+	coarse_loss_weight: float = 0.5,
+	fine_loss_weight: float = 0.5
+):
+	true_coarse = active_positions_to_coarse_likelihoods(
+		true_active_positions,
+		true_active_position_intensities,
+		pred_coarse.shape[1]
+	)
+
+	true_x = true_active_positions[:, 0]
+	true_y = true_active_positions[:, 1]
+
+	loss = coarse_loss_weight * coarse_loss(pred_coarse, true_coarse) \
+		+ fine_loss_weight * fine_loss(pred_angles, pred_distances, true_x, true_y, true_coarse)
+	
+	return loss
+
+def coarse_loss(
+	# [batch][coarse] = likelihood
+	pred_coarse: torch.Tensor,
+	# [batch][coarse] = ground truth
+	true_coarse: torch.Tensor
+):
 	"""
 	Computes the loss for the coarse likelihoods using mean cross entropy.
 	"""
 
 	return torch.mean(
-		     coarse_likelihoods  * torch.log(1e-8 + predicted_coarse_likelihoods) +
-		(1 - coarse_likelihoods) * torch.log(1e-8 + (1 - predicted_coarse_likelihoods))
+		     true_coarse  * torch.log(1e-8 + pred_coarse) +
+		(1 - true_coarse) * torch.log(1e-8 + (1 - pred_coarse))
 	)
 
 def fine_loss(
@@ -135,7 +187,7 @@ def fine_loss(
 	# [batch][coarse] = y
 	true_y: torch.Tensor,
 	# Only predicted positions
-	true_active_regions: torch.Tensor
+	true_coarse: torch.Tensor
 ):
 	"""
 	Computes the euclidean distance between the predicted and actual positions
@@ -150,7 +202,7 @@ def fine_loss(
 	distances = (pred_x - true_x) ** 2 + (pred_y - true_y) ** 2
 
 	# [batch] = loss
-	return torch.sum(distances * true_active_regions) / torch.sum(true_active_regions)
+	return torch.sum(distances * true_coarse) / torch.sum(true_coarse)
 
 def angles_and_distances_to_positions(angles: torch.Tensor, distances: torch.Tensor):
 	import math
