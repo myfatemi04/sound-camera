@@ -17,12 +17,16 @@ class AV163MicrophoneArrayData:
 		For example:
 		```
 		1 2 3 4 5 6 7 8
-		... becomes ...
+		becomes
 		2 3 4 5 6 7 8 1
 		```
 		"""
-
-		pass
+		new_channel_filenames = self.channel_filenames[num_microphones:] + self.channel_filenames[:num_microphones]
+		return AV163MicrophoneArrayData(
+			new_channel_filenames,
+			self.center_xyz,
+			self.sample_rate
+		)
 
 	@property
 	def num_microphones(self):
