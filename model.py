@@ -66,7 +66,7 @@ def positional_data_to_likelihoods(positional_data: np.ndarray) -> np.ndarray:
 	return angle_similarities
 
 
-def loss_fn(y_pred: torch.Tensor, positional_data: torch.Tensor):
+def likelihoods_loss_fn(y_pred: torch.Tensor, likelihoods: torch.Tensor):
 	"""
 	y_pred is a tensor of shape (batch_size, num_waveforms, num_frames)
 	positional_data is a tensor of the same shape. Uses cross entropy loss.
@@ -74,9 +74,9 @@ def loss_fn(y_pred: torch.Tensor, positional_data: torch.Tensor):
 	This requires that y_pred is scaled from 0 - 1. The last layer of the network
 	should be a sigmoid.
 	"""
-	actual_means = torch.mean(positional_data, dim=2)
+	# actual_means = torch.mean(positional_data, dim=2)
 
-	crossentropy = actual_means * -torch.log(y_pred) + (1 - actual_means) * -torch.log(1 - y_pred)
+	crossentropy = likelihoods * -torch.log(y_pred) + (1 - likelihoods) * -torch.log(1 - y_pred)
 
 	return torch.mean(crossentropy)
 
@@ -87,7 +87,7 @@ def train(
 	y_train: np.ndarray,
 	epochs = 5,
 	batch_size = 32,
-	loss_fn = loss_fn,
+	loss_fn = likelihoods_loss_fn,
 	verbose = True
 ):
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
@@ -118,7 +118,7 @@ def calculate_average_loss(
 	X_test: np.ndarray,
 	y_test: np.ndarray,
 	batch_size = 32,
-	loss_fn = loss_fn
+	loss_fn = likelihoods_loss_fn
 ):
 	total_loss = 0
 	num_batches = 0

@@ -6,7 +6,8 @@ from sklearn.model_selection import KFold
 
 from alexa_model import AlexaNet
 from av163 import create_stream, load_annotated_dataset_from_path
-from model import MicrophoneArrayWaveformToAngle, calculate_average_loss, train
+from model import (MicrophoneArrayWaveformToAngle, calculate_average_loss, likelihoods_loss_fn,
+                   positional_data_to_likelihoods, train)
 
 
 def create_chunks(waveforms, likelihoods, chunk_size):
@@ -48,22 +49,26 @@ def test_train():
 	# thetas[position stream #][frame #]
 	thetas = positions[:, :, 1]
 
-	# # likelihoods[microphone #][position stream #][frame #]
-	# likelihoods = positional_data_to_likelihoods(positions)
-	# # likelihoods[microphone #][frame #]
-	# likelihoods = np.sum(likelihoods, axis=1) / likelihoods.shape[1]
+	likelihoods = positional_data_to_likelihoods(positions)
+	# likelihoods[microphone #][position stream #][frame #]
+	likelihoods = np.sum(likelihoods, axis=1) / likelihoods.shape[1]
+	# likelihoods[microphone #][frame #]
 
 	# Chop up waveforms and likelihoods so we can make a training set
-	# Length of each window will be 256 frames
-	window_size = 1024
+	window_size = 16000
 
-	waveform_chunks, output_chunks = create_chunks(waveforms, thetas, window_size)
-	# (output_chunks[chunk #])[position stream #][frame #]
-	output_chunks = output_chunks.reshape(output_chunks.shape[0], output_chunks.shape[-1])
-	# (output_chunks[chunk #])[frame #] = theta
-	output_chunks = output_chunks.mean(axis=1)
-	# (output_chunks[chunk #]) = theta
-	
+	waveform_chunks, output_chunks = create_chunks(waveforms, likelihoods, window_size)
+	# (output_chunks[chunk #])[region #][frame #] = probability
+	output_chunks = output_chunks.mean(axis=2)
+	# (output_chunks[chunk #])[region #] = probability
+
+	# vvv ignore this for now
+	# # (output_chunks[chunk #])[position stream #][frame #]
+	# output_chunks = output_chunks.reshape(output_chunks.shape[0], output_chunks.shape[-1])
+	# # (output_chunks[chunk #])[frame #] = theta
+	# output_chunks = output_chunks.mean(axis=1)
+	# # (output_chunks[chunk #]) = theta
+
 	kfold = KFold(n_splits=5, shuffle=True)
 
 	microphone_angles = torch.tensor([
@@ -92,41 +97,51 @@ def test_train():
 			model,
 			waveform_chunks[train_indexes],
 			output_chunks[train_indexes],
-			epochs=5,
+			epochs=10,
 			batch_size=256,
-			loss_fn=direction_of_arrival_loss_fn,
+			loss_fn=likelihoods_loss_fn,
 		)
 		accuracy = calculate_average_loss(
 			model, 
 			waveform_chunks[validation_indexes],
 			output_chunks[validation_indexes],
-			loss_fn=direction_of_arrival_loss_fn,
+			loss_fn=likelihoods_loss_fn,
 		)
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)
 
 		show_plots = True
 		if show_plots:
+			plt.tight_layout()
+			plt.subplots_adjust(wspace=0.5, hspace=0.5)
+
 			with torch.no_grad():
-				pred_thetas = model(torch.tensor(waveform_chunks[validation_indexes]))
-				# pred_thetas = likelihoods_to_angles(pred_likelihoods).detach().numpy()
-				true_thetas = output_chunks[validation_indexes]
+				pred_proba = model(torch.tensor(waveform_chunks[validation_indexes])).detach().numpy()
+				true_proba = output_chunks[validation_indexes]
 
-				pred_thetas = normalize_angles(pred_thetas)
-				true_thetas = normalize_angles(true_thetas)
+				print(pred_proba.shape, true_proba.shape)
 
-				print(true_thetas)
-
-				plt.tight_layout()
-				plt.subplots_adjust(wspace=0.5, hspace=0.5)
-
-				plt.title("Scatterplot")
-				plt.plot([0, 2 * np.pi], [0, 2 * np.pi], color='blue')
-				plt.scatter(true_thetas, pred_thetas, color='red')
-				plt.xlabel("True")
-				plt.ylabel("Predicted")
+				for i in range(8):
+					plt.subplot(2, 4, i + 1)
+					plt.scatter(true_proba[:, i], pred_proba[:, i])
+					plt.plot([0, 1], [0, 1], 'k--')
+					plt.title(f"{i}")
 
 				plt.show()
+
+				# pred_thetas = model(torch.tensor(waveform_chunks[validation_indexes]))
+				# true_thetas = output_chunks[validation_indexes]
+
+				# pred_thetas = normalize_angles(pred_thetas)
+				# true_thetas = normalize_angles(true_thetas)
+
+				# plt.title("Scatterplot")
+				# plt.plot([0, 2 * np.pi], [0, 2 * np.pi], color='blue')
+				# plt.scatter(true_thetas, pred_thetas, color='red')
+				# plt.xlabel("True")
+				# plt.ylabel("Predicted")
+
+				# plt.show()
 
 	print("Average validation loss:", np.mean(accuracies))
 
