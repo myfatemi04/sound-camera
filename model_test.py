@@ -44,7 +44,7 @@ def test_train():
 	dataset = load_annotated_dataset_from_path(dataset_path, prefix)
 
 	# waveforms[microphone #][frame #]
-	# positions[position stream #][frame #][.r, .theta, .phi]
+	# positions[position stream #][frame #][x, y, z]
 	waveforms, positions = create_stream(dataset)
 	# thetas[position stream #][frame #]
 	thetas = positions[:, :, 1]
