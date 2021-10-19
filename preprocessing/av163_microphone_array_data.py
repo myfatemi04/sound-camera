@@ -9,6 +9,21 @@ class AV163MicrophoneArrayData:
 		self.center_xyz = center_xyz
 		self.sample_rate = sample_rate
 
+	def rotate(self, num_microphones: int):
+		"""
+		Useful for data augmentation. Simulates a rotation of the microphone array
+		by shifting the channels forward by num_microphones.
+		
+		For example:
+		```
+		1 2 3 4 5 6 7 8
+		... becomes ...
+		2 3 4 5 6 7 8 1
+		```
+		"""
+
+		pass
+
 	@property
 	def num_microphones(self):
 		return len(self.channel_filenames)

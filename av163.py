@@ -13,7 +13,28 @@ class AV163AnnotatedDataset:
 		positional_data: List[AV163SpeakerData],
 	):
 		self.microphone_arrays_data = microphone_arrays_data
-		self.positional_data = positional_data
+		self.speaker_data = positional_data
+
+	def simulate_microphone_array_rotation(self, num_microphones: int):
+		"""
+		Augments the dataset by simulating a rotation of the microphone array.
+		This rotates all positional data by pi/2 * microphones_to_rotate_by and
+		rotates the microphone array channels by one microphone.
+		"""
+		new_microphone_arrays_data = [
+			microphone_array_data.rotate(num_microphones)
+			for microphone_array_data in self.microphone_arrays_data
+		]
+
+		new_positional_data = [
+			speaker_data.rotate(num_microphones * np.pi / 2)
+			for speaker_data in self.speaker_data
+		]
+
+		return AV163AnnotatedDataset(
+			microphone_arrays_data=new_microphone_arrays_data,
+			positional_data=new_positional_data,
+		)
 
 # from http://glat.info/ma/av16.3/README
 microphone_array_center_xyz = (
@@ -83,9 +104,9 @@ def create_stream(dataset: AV163AnnotatedDataset) -> Tuple[np.ndarray, np.ndarra
 	
 	_, all_waveforms = first_mic_array.read_frames()
 	num_frames = all_waveforms.shape[1]
-	all_positions = np.empty((len(dataset.positional_data), num_frames, 3), dtype=np.float32)
+	all_positions = np.empty((len(dataset.speaker_data), num_frames, 3), dtype=np.float32)
 
-	for i, positional_data in enumerate(dataset.positional_data):
+	for i, positional_data in enumerate(dataset.speaker_data):
 		ground_truth_audio, frames = positional_data.to_stream(first_mic_array.sample_rate, num_frames)
 		if len(frames) >= num_frames:
 			all_positions[i] = frames[:num_frames]

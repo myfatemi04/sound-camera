@@ -7,7 +7,7 @@ def test_iterate_synchronized_data(folder: str, prefix: str):
 	for timestamp, all_frames, position_indexes \
 		in av163.iterate_synchronized_data(
 			first_array_microphone_data,
-			dataset.positional_data,
+			dataset.speaker_data,
 			640
 		):
 		print(timestamp, all_frames.shape, position_indexes)

@@ -14,6 +14,24 @@ class AV163SpeakerData:
 		self.xyz = xyz
 		self.ground_truth_audio_file: Union[str, None] = ground_truth_audio_file
 	
+	def rotate(self, radians: float):
+		"""
+		Rotates the speaker data by the given radians around the Y axis.
+
+		Useful for data augmentation where we want to simulate a rotation
+		of the microphone array.
+		"""
+
+		rotation_matrix = np.array([
+			[np.cos(radians), -np.sin(radians), 0],
+			[np.sin(radians), np.cos(radians), 0],
+			[0, 0, 1]
+		])
+
+		new_xyz = np.dot(self.xyz, rotation_matrix)
+
+		return AV163SpeakerData(self.timestamps, new_xyz, self.ground_truth_audio_file)
+	
 	@classmethod
 	def load(
 		cls,
