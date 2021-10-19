@@ -91,7 +91,9 @@ class AlexaNet(nn.Module):
 
 		self.lin_1 = nn.Linear(128, 256)
 		# output is 8 coarse likelihoods and 8 fine likelihoods, each with an angle and a distance
-		self.lin_2 = nn.Linear(256, 24)
+		self.lin_to_coarse = nn.Linear(256, 8)
+		self.lin_to_angles = nn.Linear(256, 8)
+		self.lin_to_distances = nn.Linear(256, 8)
 
 	def forward(self, x: torch.Tensor):
 		x = wave_norm(x)
@@ -106,42 +108,56 @@ class AlexaNet(nn.Module):
 		x = self.lin_1(x)
 		x = torch.relu(x)
 		x = torch.dropout(x, p=0.5, train=self.training)
-		x = self.lin_2(x)
-		x = torch.sigmoid(x)
 
-		return x
+		coarse_likelihoods = torch.sigmoid(self.lin_to_coarse(x))
+		angles = torch.tanh(self.lin_to_angles(x))
+		distances = torch.tanh(self.lin_to_distances(x))
+		
+		return coarse_likelihoods, angles, distances
 
-def select_coarse_likelihood(model_output: torch.Tensor):
-	return model_output[:, :8]
-
-def coarse_loss(model_output: torch.Tensor, coarse_likelihoods: torch.Tensor):
+def coarse_loss(predicted_coarse_likelihoods: torch.Tensor, coarse_likelihoods: torch.Tensor):
 	"""
 	Computes the loss for the coarse likelihoods using mean cross entropy.
 	"""
-	predicted_coarse_likelihood = select_coarse_likelihood(model_output)
 
 	return torch.mean(
-		     coarse_likelihoods  * torch.log(1e-8 + predicted_coarse_likelihood) +
-		(1 - coarse_likelihoods) * torch.log(1e-8 + (1 - predicted_coarse_likelihood))
+		     coarse_likelihoods  * torch.log(1e-8 + predicted_coarse_likelihoods) +
+		(1 - coarse_likelihoods) * torch.log(1e-8 + (1 - predicted_coarse_likelihoods))
 	)
 
-def fine_loss(model_output: torch.Tensor, true_positions: torch.Tensor):
+def fine_loss(
+	# [batch][coarse] = angle
+	pred_angles: torch.Tensor,
+	# [batch][coarse] = distance
+	pred_distances: torch.Tensor,
+	# [batch][coarse] = x
+	true_x: torch.Tensor,
+	# [batch][coarse] = y
+	true_y: torch.Tensor,
+	# Only predicted positions
+	true_active_regions: torch.Tensor
+):
 	"""
 	Computes the euclidean distance between the predicted and actual positions
 	for all actually active regions
 	"""
-	predicted_positions = model_output_to_positions(model_output)
-	return torch.mean((predicted_positions - true_positions) ** 2)
 
-def model_output_to_positions(model_output: torch.Tensor):
+	# parallel tensors
+	# [batch][coarse] = x
+	pred_x, pred_y = angles_and_distances_to_positions(pred_angles, pred_distances)
+
+	# [batch][coarse] = distance
+	distances = (pred_x - true_x) ** 2 + (pred_y - true_y) ** 2
+
+	# [batch] = loss
+	return torch.sum(distances * true_active_regions) / torch.sum(true_active_regions)
+
+def angles_and_distances_to_positions(angles: torch.Tensor, distances: torch.Tensor):
 	import math
-
-	angles = model_output[:, 8:16]
-	distances = model_output[:, 16:]
 
 	adjusted_angles = angles + torch.arange(0, angles.shape[0]).to(angles.device) * (2 * math.pi / angles.shape[0])
 
-	return torch.stack([
-		distances * torch.cos(adjusted_angles),
-		distances * torch.sin(adjusted_angles)
-	], dim=1)
+	x = distances * torch.cos(adjusted_angles)
+	y = distances * torch.sin(adjusted_angles)
+
+	return x, y
