@@ -134,10 +134,6 @@ def active_positions_to_coarse_likelihoods_x_y(
 	Y_batch = torch.zeros(batch_size, num_coarse_regions)
 	
 	for batch in range(batch_size):
-		total_intensities = torch.zeros(num_coarse_regions)
-		X = torch.zeros(num_coarse_regions)
-		Y = torch.zeros(num_coarse_regions)
-
 		active_positions = active_positions_batch[batch]
 		active_position_intensities = active_position_intensities_batch[batch]
 
@@ -149,18 +145,14 @@ def active_positions_to_coarse_likelihoods_x_y(
 			# 0 to coarse region
 			coarse_region = int(angle / (2 * math.pi / num_coarse_regions))
 
-			total_intensities[coarse_region] += intensity
-			X[coarse_region] += x * intensity
-			Y[coarse_region] += y * intensity
+			total_intensities_batch[batch][coarse_region] += intensity
+			X_batch[batch][coarse_region] += x * intensity
+			Y_batch[batch][coarse_region] += y * intensity
 
 		for coarse_region in range(num_coarse_regions):
-			if total_intensities[coarse_region] > 0:
-				X[coarse_region] /= total_intensities[coarse_region]
-				Y[coarse_region] /= total_intensities[coarse_region]
-
-		total_intensities_batch[batch] = total_intensities
-		X_batch[batch] = X
-		Y_batch[batch] = Y
+			if total_intensities_batch[batch][coarse_region] > 0:
+				X_batch[batch][coarse_region] /= total_intensities_batch[batch][coarse_region]
+				Y_batch[batch][coarse_region] /= total_intensities_batch[batch][coarse_region]
 
 	return total_intensities_batch, X_batch, Y_batch
 

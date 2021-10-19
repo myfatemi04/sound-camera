@@ -54,8 +54,8 @@ def test_train():
 	window_size = 16000
 
 	waveform_chunks, position_chunks = create_chunks(waveforms, positions, window_size)
-	# position_chunks[chunk][frame][position stream #] = [x, y, z]
-	position_chunks = position_chunks[:, 0, :]
+	# position_chunks[chunk][position stream #][frame] = [x, y, z]
+	position_chunks = position_chunks[:, :, 0]
 	# position_chunks[chunk][position stream #] = [x, y, z]
 
 	kfold = KFold(n_splits=5, shuffle=True)
