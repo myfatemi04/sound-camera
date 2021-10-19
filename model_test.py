@@ -63,20 +63,21 @@ def test_train():
 	accuracies = []
 	for train_indexes, validation_indexes in kfold.split(waveform_chunks):
 		model = AlexaNet(8, window_size)
-		train(
-			model,
-			waveform_chunks[train_indexes],
-			position_chunks[train_indexes],
-			# placeholder for intensities
-			np.ones(position_chunks[train_indexes].shape[:-1]),
-			epochs=10,
-			batch_size=256,
-		)
+		with torch.autograd.anomaly_mode.set_detect_anomaly(True):
+			train(
+				model,
+				waveform_chunks[train_indexes],
+				position_chunks[train_indexes],
+				# placeholder for intensities
+				np.ones(position_chunks[train_indexes].shape[:-1]),
+				epochs=10,
+				batch_size=256,
+			)
 		accuracy = calculate_average_loss(
 			model, 
 			waveform_chunks[validation_indexes],
 			position_chunks[validation_indexes],
-			loss_fn=alexa_loss_fn,
+			alexa_loss_fn,
 		)
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)

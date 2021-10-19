@@ -122,6 +122,10 @@ def active_positions_to_coarse_likelihoods_x_y(
 	active_position_intensities_batch: torch.Tensor,
 	num_coarse_regions: int
 ):
+	"""
+	This function should only be called on data that DOES NOT NEED A GRADIENT.
+	"""
+
 	import math
 
 	batch_size = active_positions_batch.shape[0]
