@@ -192,14 +192,9 @@ def load_annotated_dataset_from_path(path: str, folder_prefix: str) -> AV163Anno
 
 first_array_microphone_index_to_angle_deg = [((i + 4) % 8) * 45 for i in range(8)]
 
-def create_stream(dataset: AV163AnnotatedDataset):
+def create_stream(dataset: AV163AnnotatedDataset) -> Tuple[np.ndarray, np.ndarray]:
 	"""
-	Creates waveforms and corresponding positional data.
-	Returns:
-	- waveforms: array of shape (num_microphones, num_frames)
-	- positional_data: array of shape (num_positions, num_frames, 3); spherical
-	
-	...where the three values in position_data correspond to rho, phi, and theta, respectively.
+	Returns array[microphone][frame] = waveform, array[speaker][frame] = [x, y, z]
 	"""
 
 	first_mic_array = dataset.microphone_arrays_data[0]

@@ -4,13 +4,16 @@ import numpy as np
 import torch
 from sklearn.model_selection import KFold
 
-from alexa_model import AlexaNet
+from alexa_model import AlexaNet, alexa_loss_fn
 from av163 import create_stream, load_annotated_dataset_from_path
-from model import (MicrophoneArrayWaveformToAngle, calculate_average_loss, likelihoods_loss_fn,
-                   positional_data_to_likelihoods, train)
+from model import calculate_average_loss, train
 
 
-def create_chunks(waveforms, likelihoods, chunk_size):
+def create_chunks(waveforms, positions, chunk_size):
+	"""
+	Returns array[chunk][frame] = waveform, array[chunk][frame][speaker #] = [x, y, z]
+	"""
+
 	frame_count = waveforms.shape[1]
 
 	Waveforms = []
@@ -20,7 +23,7 @@ def create_chunks(waveforms, likelihoods, chunk_size):
 			break
 
 		waveform = waveforms[:, x:x+chunk_size]
-		likelihood = likelihoods[:, x:x+chunk_size]
+		position = positions[:, x:x+chunk_size]
 
 		max_db = np.max(waveform) - np.min(waveform)
 		if max_db == 0:
@@ -30,7 +33,7 @@ def create_chunks(waveforms, likelihoods, chunk_size):
 			waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
 
 			Waveforms.append(waveform)
-			Likelihoods.append(likelihood)
+			Likelihoods.append(position)
 
 	# Shapes are (num_instances, num_microphones, window_length)
 	Waveforms = np.array(Waveforms, dtype=np.float32)
@@ -46,49 +49,16 @@ def test_train():
 	# waveforms[microphone #][frame #]
 	# positions[position stream #][frame #][x, y, z]
 	waveforms, positions = create_stream(dataset)
-	# thetas[position stream #][frame #]
-	thetas = positions[:, :, 1]
-
-	likelihoods = positional_data_to_likelihoods(positions)
-	# likelihoods[microphone #][position stream #][frame #]
-	likelihoods = np.sum(likelihoods, axis=1) / likelihoods.shape[1]
-	# likelihoods[microphone #][frame #]
 
 	# Chop up waveforms and likelihoods so we can make a training set
 	window_size = 16000
 
-	waveform_chunks, output_chunks = create_chunks(waveforms, likelihoods, window_size)
-	# (output_chunks[chunk #])[region #][frame #] = probability
-	output_chunks = output_chunks.mean(axis=2)
-	# (output_chunks[chunk #])[region #] = probability
-
-	# vvv ignore this for now
-	# # (output_chunks[chunk #])[position stream #][frame #]
-	# output_chunks = output_chunks.reshape(output_chunks.shape[0], output_chunks.shape[-1])
-	# # (output_chunks[chunk #])[frame #] = theta
-	# output_chunks = output_chunks.mean(axis=1)
-	# # (output_chunks[chunk #]) = theta
+	waveform_chunks, position_chunks = create_chunks(waveforms, positions, window_size)
+	# position_chunks[chunk][frame][position stream #] = [x, y, z]
+	position_chunks = position_chunks[:, 0, :]
+	# position_chunks[chunk][position stream #] = [x, y, z]
 
 	kfold = KFold(n_splits=5, shuffle=True)
-
-	microphone_angles = torch.tensor([
-		np.pi * (i + 4) / 4
-		for i in range(8)
-	])
-
-	def likelihoods_to_angles(likelihoods):
-		# computes a weighted average of microphone angles
-		# for single case, this is
-		# torch.dot(predicted likelihoods, theta)
-		# we use raw multiplication here because we need to do this over a batch
-		angles = torch.sum(likelihoods * microphone_angles, dim=1) / torch.sum(likelihoods, dim=1)
-		return angles
-
-	def direction_of_arrival_loss_fn(predicted_theta_batch: torch.Tensor, theta_batch: torch.Tensor):
-		return torch.mean(1 - torch.cos(predicted_theta_batch - theta_batch))
-
-	def normalize_angles(a):
-		return (a % (2 * np.pi) + 2 * np.pi) % (2 * np.pi)
 
 	accuracies = []
 	for train_indexes, validation_indexes in kfold.split(waveform_chunks):
@@ -96,16 +66,16 @@ def test_train():
 		train(
 			model,
 			waveform_chunks[train_indexes],
-			output_chunks[train_indexes],
+			position_chunks[train_indexes],
 			epochs=10,
 			batch_size=256,
-			loss_fn=likelihoods_loss_fn,
+			loss_fn=alexa_loss_fn,
 		)
 		accuracy = calculate_average_loss(
 			model, 
 			waveform_chunks[validation_indexes],
-			output_chunks[validation_indexes],
-			loss_fn=likelihoods_loss_fn,
+			position_chunks[validation_indexes],
+			loss_fn=alexa_loss_fn,
 		)
 		print("Validation loss:", accuracy)
 		accuracies.append(accuracy)
@@ -117,7 +87,7 @@ def test_train():
 
 			with torch.no_grad():
 				pred_proba = model(torch.tensor(waveform_chunks[validation_indexes])).detach().numpy()
-				true_proba = output_chunks[validation_indexes]
+				true_proba = position_chunks[validation_indexes]
 
 				print(pred_proba.shape, true_proba.shape)
 
@@ -128,20 +98,6 @@ def test_train():
 					plt.title(f"{i}")
 
 				plt.show()
-
-				# pred_thetas = model(torch.tensor(waveform_chunks[validation_indexes]))
-				# true_thetas = output_chunks[validation_indexes]
-
-				# pred_thetas = normalize_angles(pred_thetas)
-				# true_thetas = normalize_angles(true_thetas)
-
-				# plt.title("Scatterplot")
-				# plt.plot([0, 2 * np.pi], [0, 2 * np.pi], color='blue')
-				# plt.scatter(true_thetas, pred_thetas, color='red')
-				# plt.xlabel("True")
-				# plt.ylabel("Predicted")
-
-				# plt.show()
 
 	print("Average validation loss:", np.mean(accuracies))
 

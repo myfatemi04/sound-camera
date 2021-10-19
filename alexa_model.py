@@ -150,7 +150,7 @@ def active_positions_to_coarse_likelihoods_x_y(
 
 	return total_intensities, X, Y
 
-def loss_fn(
+def alexa_loss_fn(
 	pred_coarse: torch.Tensor,
 	pred_angles: torch.Tensor,
 	pred_distances: torch.Tensor,
