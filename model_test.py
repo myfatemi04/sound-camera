@@ -4,9 +4,9 @@ import numpy as np
 import torch
 from sklearn.model_selection import KFold
 
-from alexa_model import AlexaNet, alexa_loss_fn
 from av163 import create_stream, load_annotated_dataset_from_path
 from model import calculate_average_loss, train
+from models.alexa import AlexaNet, alexa_loss_fn
 
 
 def create_chunks(waveforms, positions, chunk_size):

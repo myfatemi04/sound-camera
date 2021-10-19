@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from alexa_model import alexa_loss_fn
+from models.alexa import alexa_loss_fn
 
 
 def positional_data_to_likelihoods(positional_data: np.ndarray) -> np.ndarray:
@@ -51,6 +51,9 @@ def train(
 				true_positions_batch,
 				true_intensities_batch
 			)
+
+			# import torchviz
+			# torchviz.make_dot(loss, params=dict(model.named_parameters()))
 
 			optimizer.zero_grad()
 			loss.backward()
