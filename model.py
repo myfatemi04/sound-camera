@@ -1,6 +1,8 @@
 import numpy as np
 import torch
 
+from alexa_model import alexa_loss_fn
+
 
 class MicrophoneArrayWaveformToAngle(torch.nn.Module):
 	"""
@@ -84,23 +86,34 @@ def likelihoods_loss_fn(y_pred: torch.Tensor, likelihoods: torch.Tensor):
 def train(
 	model: torch.nn.Module,
 	X_train: np.ndarray,
-	y_train: np.ndarray,
+	true_positions: np.ndarray,
+	true_intensities: np.ndarray,
 	epochs = 5,
 	batch_size = 32,
-	loss_fn = likelihoods_loss_fn,
 	verbose = True
 ):
+	"""
+	Trains the Alexa network
+	"""
+
 	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
 	for epoch in range(epochs):
 		running_loss = 0.0
 		num_batches = 0
 		for batch_start in range(0, len(X_train), batch_size):
-			X_batch        = torch.tensor(X_train[batch_start:batch_start + batch_size], requires_grad=True)
-			y_batch_actual = torch.tensor(y_train[batch_start:batch_start + batch_size], requires_grad=True)
+			X_batch                = torch.tensor(X_train[batch_start:batch_start + batch_size], requires_grad=True)
+			true_positions_batch   = torch.tensor(true_positions[batch_start:batch_start + batch_size], requires_grad=True)
+			true_intensities_batch = torch.tensor(true_intensities[batch_start:batch_start + batch_size], requires_grad=True)
 
-			y_batch_pred = model(X_batch)
-			loss = loss_fn(y_batch_pred, y_batch_actual)
+			pred_coarse, pred_angles, pred_distances = model(X_batch)
+			loss = alexa_loss_fn(
+				pred_coarse,
+				pred_angles,
+				pred_distances,
+				true_positions_batch,
+				true_intensities_batch
+			)
 
 			optimizer.zero_grad()
 			loss.backward()

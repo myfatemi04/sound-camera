@@ -67,9 +67,10 @@ def test_train():
 			model,
 			waveform_chunks[train_indexes],
 			position_chunks[train_indexes],
+			# placeholder for intensities
+			np.ones(position_chunks[train_indexes].shape[:-1]),
 			epochs=10,
 			batch_size=256,
-			loss_fn=alexa_loss_fn,
 		)
 		accuracy = calculate_average_loss(
 			model, 

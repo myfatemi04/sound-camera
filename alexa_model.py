@@ -117,51 +117,65 @@ class AlexaNet(nn.Module):
 
 def active_positions_to_coarse_likelihoods_x_y(
 	# [speaker] = [x, y]
-	active_positions: torch.Tensor,
+	active_positions_batch: torch.Tensor,
 	# [speaker] = intensity
-	active_position_intensities: torch.Tensor,
+	active_position_intensities_batch: torch.Tensor,
 	num_coarse_regions: int
 ):
 	import math
 
-	# [coarse region] = total intensity
-	total_intensities = torch.zeros(num_coarse_regions)
-	# [coarse region] = x
-	# [coarse region] = y
-	X = torch.zeros(num_coarse_regions)
-	Y = torch.zeros(num_coarse_regions)
+	batch_size = active_positions_batch.shape[0]
+
+	# [batch][coarse region] = total intensity
+	total_intensities_batch = torch.zeros(batch_size, num_coarse_regions)
+	# [batch][coarse region] = x
+	X_batch = torch.zeros(batch_size, num_coarse_regions)
+	# [batch][coarse region] = y
+	Y_batch = torch.zeros(batch_size, num_coarse_regions)
 	
-	for (x, y), intensity in zip(active_positions, active_position_intensities):
-		# -2pi to 2pi radians
-		angle = math.atan2(y, x)
-		# 0 to 2pi radians
-		angle = angle + 2 * math.pi if angle < 0 else angle
-		# 0 to coarse region
-		coarse_region = int(angle / (2 * math.pi / num_coarse_regions))
+	for batch in range(batch_size):
+		total_intensities = torch.zeros(num_coarse_regions)
+		X = torch.zeros(num_coarse_regions)
+		Y = torch.zeros(num_coarse_regions)
 
-		total_intensities[coarse_region] += intensity
-		X[coarse_region] += x * intensity
-		Y[coarse_region] += y * intensity
+		active_positions = active_positions_batch[batch]
+		active_position_intensities = active_position_intensities_batch[batch]
 
-	for coarse_region in range(num_coarse_regions):
-		if total_intensities[coarse_region] > 0:
-			X[coarse_region] /= total_intensities[coarse_region]
-			Y[coarse_region] /= total_intensities[coarse_region]
+		for (x, y, z), intensity in zip(active_positions, active_position_intensities):
+			# -2pi to 2pi radians
+			angle = math.atan2(y, x)
+			# 0 to 2pi radians
+			angle = angle + 2 * math.pi if angle < 0 else angle
+			# 0 to coarse region
+			coarse_region = int(angle / (2 * math.pi / num_coarse_regions))
 
-	return total_intensities, X, Y
+			total_intensities[coarse_region] += intensity
+			X[coarse_region] += x * intensity
+			Y[coarse_region] += y * intensity
+
+		for coarse_region in range(num_coarse_regions):
+			if total_intensities[coarse_region] > 0:
+				X[coarse_region] /= total_intensities[coarse_region]
+				Y[coarse_region] /= total_intensities[coarse_region]
+
+		total_intensities_batch[batch] = total_intensities
+		X_batch[batch] = X
+		Y_batch[batch] = Y
+
+	return total_intensities_batch, X_batch, Y_batch
 
 def alexa_loss_fn(
 	pred_coarse: torch.Tensor,
 	pred_angles: torch.Tensor,
 	pred_distances: torch.Tensor,
-	true_active_positions: torch.Tensor,
-	true_active_position_intensities: torch.Tensor,
+	true_positions: torch.Tensor,
+	true_position_intensities: torch.Tensor,
 	coarse_loss_weight: float = 0.5,
 	fine_loss_weight: float = 0.5
 ):
 	true_coarse, true_x, true_y = active_positions_to_coarse_likelihoods_x_y(
-		true_active_positions,
-		true_active_position_intensities,
+		true_positions,
+		true_position_intensities,
 		pred_coarse.shape[1]
 	)
 

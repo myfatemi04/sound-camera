@@ -204,10 +204,11 @@ def create_stream(dataset: AV163AnnotatedDataset) -> Tuple[np.ndarray, np.ndarra
 	all_positions = np.empty((len(dataset.positional_data), num_frames, 3), dtype=np.float32)
 
 	for i, positional_data in enumerate(dataset.positional_data):
-		frames = positional_data.to_stream(first_mic_array.sample_rate, num_frames)
+		ground_truth_audio, frames = positional_data.to_stream(first_mic_array.sample_rate, num_frames)
 		if len(frames) >= num_frames:
 			all_positions[i] = frames[:num_frames]
 		else:
+			print(frames.shape)
 			padding = np.zeros((num_frames - len(frames), 3))
 			all_positions[i] = np.concatenate((frames, padding), axis=0)
 
