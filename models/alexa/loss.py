@@ -22,6 +22,8 @@ def alexa_loss_fn(
 	coarse_loss = coarse_loss_fn(pred_coarse, true_coarse)
 	fine_loss = fine_loss_fn(pred_angles, pred_distances, true_x, true_y, true_coarse)
 
+	print(f"{coarse_loss=}, {fine_loss=}")
+
 	return coarse_loss_weight * coarse_loss + fine_loss_weight * fine_loss
 
 def coarse_loss_fn(
@@ -34,7 +36,7 @@ def coarse_loss_fn(
 	Computes the loss for the coarse likelihoods using mean cross entropy.
 	"""
 
-	return torch.mean(
+	return -torch.mean(
 		     true_coarse  * torch.log(1e-8 + pred_coarse) +
 		(1 - true_coarse) * torch.log(1e-8 + (1 - pred_coarse))
 	)

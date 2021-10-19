@@ -33,7 +33,7 @@ def train(
 	Trains the Alexa network
 	"""
 
-	optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+	optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
 
 	for epoch in range(epochs):
 		running_loss = 0.0
@@ -69,7 +69,8 @@ def train(
 def calculate_average_loss(
 	model: torch.nn.Module,
 	X_test: np.ndarray,
-	y_test: np.ndarray,
+	true_positions: np.ndarray,
+	true_intensities: np.ndarray,
 	loss_fn,
 	batch_size = 32,
 ):
@@ -79,10 +80,17 @@ def calculate_average_loss(
 	with torch.no_grad():
 		for batch_start in range(0, len(X_test), batch_size):
 			X_batch        = torch.tensor(X_test[batch_start:batch_start + batch_size])
-			y_batch_actual = torch.tensor(y_test[batch_start:batch_start + batch_size])
+			true_positions_batch = torch.tensor(true_positions[batch_start:batch_start + batch_size])
+			true_intensities_batch = torch.tensor(true_intensities[batch_start:batch_start + batch_size])
 
-			y_batch_pred = model(X_batch)
-			loss = loss_fn(y_batch_pred, y_batch_actual)
+			pred_coarse, pred_angles, pred_distances = model(X_batch)
+			loss = loss_fn(
+				pred_coarse,
+				pred_angles,
+				pred_distances,
+				true_positions_batch,
+				true_intensities_batch
+			)
 			total_loss += loss.item()
 			num_batches += 1
 

@@ -7,12 +7,15 @@ from sklearn.model_selection import KFold
 from av163 import create_stream, load_annotated_dataset_from_path
 from model import calculate_average_loss, train
 from models.alexa import AlexaNet, alexa_loss_fn
+from models.alexa.util import active_positions_to_coarse_likelihoods_x_y
 
 
-def create_chunks(waveforms, positions, chunk_size):
+def create_chunks(waveforms, positions, chunk_size, min_db: float = 35):
 	"""
 	Returns array[chunk][frame] = waveform, array[chunk][frame][speaker #] = [x, y, z]
 	"""
+
+	import math
 
 	frame_count = waveforms.shape[1]
 
@@ -25,12 +28,9 @@ def create_chunks(waveforms, positions, chunk_size):
 		waveform = waveforms[:, x:x+chunk_size]
 		position = positions[:, x:x+chunk_size]
 
-		max_db = np.max(waveform) - np.min(waveform)
-		if max_db == 0:
-			continue
-
-		if (np.max(waveform) - np.min(waveform)) > 0:
-			waveform = (waveform - np.min(waveform)) / (np.max(waveform) - np.min(waveform))
+		max_db = math.log10(np.max(np.abs(waveform))) * 10
+		if max_db >= min_db:
+			waveform = (waveform - np.min(waveform)) / max_db
 
 			Waveforms.append(waveform)
 			Likelihoods.append(position)
@@ -70,13 +70,15 @@ def test_train():
 				position_chunks[train_indexes],
 				# placeholder for intensities
 				np.ones(position_chunks[train_indexes].shape[:-1]),
-				epochs=10,
+				epochs=20,
 				batch_size=256,
 			)
 		accuracy = calculate_average_loss(
 			model, 
 			waveform_chunks[validation_indexes],
 			position_chunks[validation_indexes],
+			# placeholder for intensities
+			np.ones(position_chunks[train_indexes].shape[:-1]),
 			alexa_loss_fn,
 		)
 		print("Validation loss:", accuracy)
@@ -88,14 +90,16 @@ def test_train():
 			plt.subplots_adjust(wspace=0.5, hspace=0.5)
 
 			with torch.no_grad():
-				pred_proba = model(torch.tensor(waveform_chunks[validation_indexes])).detach().numpy()
-				true_proba = position_chunks[validation_indexes]
-
-				print(pred_proba.shape, true_proba.shape)
+				pred_coarse, pred_angles, pred_distances = model(torch.tensor(waveform_chunks[validation_indexes]))
+				true_coarse, true_x, true_y = active_positions_to_coarse_likelihoods_x_y(
+					position_chunks[validation_indexes],
+					np.ones(position_chunks[validation_indexes].shape[:-1]),
+					8
+				)
 
 				for i in range(8):
 					plt.subplot(2, 4, i + 1)
-					plt.scatter(true_proba[:, i], pred_proba[:, i])
+					plt.scatter(true_coarse[:, i], pred_coarse[:, i])
 					plt.plot([0, 1], [0, 1], 'k--')
 					plt.title(f"{i}")
 
