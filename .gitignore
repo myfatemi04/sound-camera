@@ -2,3 +2,7 @@
 av163_annotated
 __pycache__
 data.pkl
+*.cfg
+*.wav
+odaslive
+out.json
