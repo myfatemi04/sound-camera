@@ -1,5 +1,7 @@
 import torch
 
+from device import DEVICE
+
 
 def wave_norm(x: torch.Tensor):
 	"""
@@ -25,11 +27,11 @@ def active_positions_to_coarse_likelihoods_x_y(
 	batch_size = active_positions_batch.shape[0]
 
 	# [batch][coarse region] = total intensity
-	total_intensities_batch = torch.zeros((batch_size, num_coarse_regions))
+	total_intensities_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
 	# [batch][coarse region] = x
-	X_batch = torch.zeros((batch_size, num_coarse_regions))
+	X_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
 	# [batch][coarse region] = y
-	Y_batch = torch.zeros((batch_size, num_coarse_regions))
+	Y_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
 	
 	for batch in range(batch_size):
 		active_positions = active_positions_batch[batch]

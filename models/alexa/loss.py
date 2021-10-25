@@ -60,12 +60,16 @@ def fine_loss_fn(
 
 	true_intensity_binary = true_intensity > 0
 
-	# parallel tensors
-	# [batch][coarse] = x
-	pred_x, pred_y = angles_and_distances_to_positions(pred_angles, pred_distances)
+	true_angles = torch.atan2(true_x, true_y)
+	distances = -torch.cos(true_angles - pred_angles) ** 3
 
-	# [batch][coarse] = distance
-	distances = (pred_x - true_x) ** 2 + (pred_y - true_y) ** 2
+	# # parallel tensors
+	# # [batch][coarse] = x
+	# # [batch][coarse] = y
+	# pred_x, pred_y = angles_and_distances_to_positions(pred_angles, pred_distances)
+
+	# # [batch][coarse] = distance
+	# distances = (pred_x - true_x) ** 2 + (pred_y - true_y) ** 2
 
 	# [batch] = loss
 	return torch.sum(distances * true_intensity_binary) / torch.sum(true_intensity_binary)

@@ -83,7 +83,7 @@ def load_training_data(window_size: int):
 	return waveform_chunks, position_chunks
 
 def test_train():
-	window_size = 16000
+	window_size = 4000
 	waveform_chunks, position_chunks = load_training_data(window_size)
 
 	print(waveform_chunks.shape)
@@ -100,7 +100,7 @@ def test_train():
 				position_chunks[train_indexes],
 				# placeholder for intensities
 				np.ones(position_chunks[train_indexes].shape[:-1]),
-				epochs=20,
+				epochs=5,
 				batch_size=256,
 			)
 		accuracy = calculate_average_loss(
@@ -120,7 +120,7 @@ def test_train():
 			plt.subplots_adjust(wspace=0.5, hspace=0.5)
 
 			with torch.no_grad():
-				pred_coarse, pred_angles, pred_distances = model(torch.tensor(waveform_chunks[validation_indexes]))
+				pred_coarse, pred_angles, pred_distances = model(torch.tensor(waveform_chunks[validation_indexes], device=DEVICE))
 				true_coarse, true_x, true_y = active_positions_to_coarse_likelihoods_x_y(
 					position_chunks[validation_indexes],
 					np.ones(position_chunks[validation_indexes].shape[:-1]),
