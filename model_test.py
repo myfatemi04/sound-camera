@@ -61,7 +61,7 @@ def load_training_data(window_size: int):
 		print("Loading", dataset_path, "...")
 
 		# augment data by simulating microphone array rotations
-		for microphones_to_rotate_by in range(1):
+		for microphones_to_rotate_by in range(8):
 			dataset = root_dataset.simulate_microphone_array_rotation(microphones_to_rotate_by)
 
 			# waveforms[microphone #][frame #]
@@ -90,10 +90,14 @@ def test_train():
 
 	kfold = KFold(n_splits=5, shuffle=True)
 
+	pretrained = False
+
 	accuracies = []
 	for train_indexes, validation_indexes in kfold.split(waveform_chunks):
 		model = AlexaNet(8, window_size).to(DEVICE)
-		with torch.autograd.anomaly_mode.set_detect_anomaly(True):
+		if pretrained:
+			model.load_state_dict(torch.load("model0.pt"))
+		else:
 			train(
 				model,
 				waveform_chunks[train_indexes],
@@ -119,19 +123,28 @@ def test_train():
 			plt.tight_layout()
 			plt.subplots_adjust(wspace=0.5, hspace=0.5)
 
+			torch.save(model.state_dict(), "model.pt")
+
 			with torch.no_grad():
-				pred_coarse, pred_angles, pred_distances = model(torch.tensor(waveform_chunks[validation_indexes], device=DEVICE))
+				to_predict = torch.tensor(waveform_chunks[validation_indexes], device=DEVICE)
+				pred_coarse, pred_angles, pred_distances = model(to_predict)
+				pred_coarse = pred_coarse.detach().cpu().numpy()
+				pred_angles = pred_angles.detach().cpu().numpy()
 				true_coarse, true_x, true_y = active_positions_to_coarse_likelihoods_x_y(
 					position_chunks[validation_indexes],
 					np.ones(position_chunks[validation_indexes].shape[:-1]),
 					8
 				)
+				true_coarse = true_coarse.detach().cpu().numpy()
+				true_angles = torch.atan2(true_y, true_x).detach().cpu().numpy()
 
-				for microphones_to_rotate_by in range(8):
-					plt.subplot(2, 4, microphones_to_rotate_by + 1)
-					plt.scatter(true_coarse[:, microphones_to_rotate_by], pred_coarse[:, microphones_to_rotate_by])
+				for mic in range(8):
+					plt.subplot(2, 4, mic + 1)
+					plt.scatter(pred_angles[:, mic], true_angles[:, mic])
+					plt.xlabel("True coarse value")
+					plt.ylabel("Predicted coarse value")
 					plt.plot([0, 1], [0, 1], 'k--')
-					plt.title(f"{microphones_to_rotate_by}")
+					plt.title(f"{mic}")
 
 				plt.show()
 

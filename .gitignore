@@ -1,6 +1,7 @@
 __pycache__
 *.js
 *.pkl
+*.pt
 *.wav
 av163_annotated
 odaslive
