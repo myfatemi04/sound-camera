@@ -1,5 +1,6 @@
 import numpy as np
 import torch
+from device import DEVICE
 
 from models.alexa import alexa_loss_fn
 
@@ -39,9 +40,21 @@ def train(
 		running_loss = 0.0
 		num_batches = 0
 		for batch_start in range(0, len(X_train), batch_size):
-			X_batch                = torch.tensor(X_train[batch_start:batch_start + batch_size], requires_grad=True)
-			true_positions_batch   = torch.tensor(true_positions[batch_start:batch_start + batch_size], requires_grad=True)
-			true_intensities_batch = torch.tensor(true_intensities[batch_start:batch_start + batch_size], requires_grad=True)
+			X_batch = torch.tensor(
+				X_train[batch_start:batch_start + batch_size],
+				requires_grad=True,
+				device=DEVICE
+			)
+			true_positions_batch = torch.tensor(
+				true_positions[batch_start:batch_start + batch_size],
+				requires_grad=True,
+				device=DEVICE
+			)
+			true_intensities_batch = torch.tensor(
+				true_intensities[batch_start:batch_start + batch_size],
+				requires_grad=True,
+				device=DEVICE
+			)
 
 			pred_coarse, pred_angles, pred_distances = model(X_batch)
 			loss = alexa_loss_fn(
@@ -51,9 +64,6 @@ def train(
 				true_positions_batch,
 				true_intensities_batch
 			)
-
-			# import torchviz
-			# torchviz.make_dot(loss, params=dict(model.named_parameters()))
 
 			optimizer.zero_grad()
 			loss.backward()
@@ -79,9 +89,9 @@ def calculate_average_loss(
 
 	with torch.no_grad():
 		for batch_start in range(0, len(X_test), batch_size):
-			X_batch        = torch.tensor(X_test[batch_start:batch_start + batch_size])
-			true_positions_batch = torch.tensor(true_positions[batch_start:batch_start + batch_size])
-			true_intensities_batch = torch.tensor(true_intensities[batch_start:batch_start + batch_size])
+			X_batch = torch.tensor(X_test[batch_start:batch_start + batch_size], device=DEVICE)
+			true_positions_batch = torch.tensor(true_positions[batch_start:batch_start + batch_size], device=DEVICE)
+			true_intensities_batch = torch.tensor(true_intensities[batch_start:batch_start + batch_size], device=DEVICE)
 
 			pred_coarse, pred_angles, pred_distances = model(X_batch)
 			loss = loss_fn(

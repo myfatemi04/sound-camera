@@ -5,6 +5,7 @@ import torch
 from sklearn.model_selection import KFold
 
 from av163 import create_stream, load_annotated_dataset_from_path
+from device import DEVICE
 from model import calculate_average_loss, train
 from models.alexa import AlexaNet, alexa_loss_fn
 from models.alexa.util import active_positions_to_coarse_likelihoods_x_y
@@ -28,7 +29,7 @@ def create_chunks(waveforms, positions, chunk_size, min_db: float = 35):
 		waveform = waveforms[:, x:x+chunk_size]
 		position = positions[:, x:x+chunk_size]
 
-		max_db = math.log10(np.max(np.abs(waveform))) * 10
+		max_db = math.log10(np.max(np.abs(waveform)) + 1e-8) * 10
 		if max_db >= min_db:
 			waveform = (waveform - np.min(waveform)) / max_db
 
@@ -41,41 +42,57 @@ def create_chunks(waveforms, positions, chunk_size, min_db: float = 35):
 
 	return Waveforms, Likelihoods
 
+def load_training_data(window_size: int):
+	import os
+	import pickle
+
+	pickle_file = f"av163_train_data_{window_size}.pkl"
+
+	if os.path.exists(pickle_file):
+		with open(pickle_file, "rb") as f:
+			return pickle.load(f)
+
+	waveform_chunks: np.ndarray = np.zeros((0, 8, window_size), dtype=np.float32)
+	position_chunks: np.ndarray = np.zeros((0, 1, 3), dtype=np.float32)
+
+	for subdirectory in ['seq01-1p-0000', 'seq02-1p-0000', 'seq03-1p-0000', 'seq11-1p-0100', 'seq15-1p-0100']:
+		dataset_path = 'av163_annotated/' + subdirectory
+		root_dataset = load_annotated_dataset_from_path(dataset_path, subdirectory)
+		print("Loading", dataset_path, "...")
+
+		# augment data by simulating microphone array rotations
+		for microphones_to_rotate_by in range(1):
+			dataset = root_dataset.simulate_microphone_array_rotation(microphones_to_rotate_by)
+
+			# waveforms[microphone #][frame #]
+			# positions[position stream #][frame #][x, y, z]
+			waveforms, positions = create_stream(dataset)
+
+			# Chop up waveforms and likelihoods so we can make a training set
+			waveform_chunks_, position_chunks_ = create_chunks(waveforms, positions, window_size)
+			# position_chunks[chunk][position stream #][frame] = [x, y, z]
+			position_chunks_ = position_chunks_[:, :, 0]
+			# position_chunks[chunk][position stream #] = [x, y, z]
+
+			waveform_chunks = np.concatenate((waveform_chunks, waveform_chunks_))
+			position_chunks = np.concatenate((position_chunks, position_chunks_))
+
+	with open(pickle_file, "wb") as f:
+		pickle.dump((waveform_chunks, position_chunks), f)
+
+	return waveform_chunks, position_chunks
+
 def test_train():
-	prefix = 'seq02-1p-0000'
-	dataset_path = 'av163_annotated/' + prefix
-	root_dataset = load_annotated_dataset_from_path(dataset_path, prefix)
+	window_size = 16000
+	waveform_chunks, position_chunks = load_training_data(window_size)
 
-	waveform_chunks = []
-	position_chunks = []
-
-	# augment data by simulating microphone array rotations
-	for microphones_to_rotate_by in range(8):
-		dataset = root_dataset.simulate_microphone_array_rotation(microphones_to_rotate_by)
-
-		# waveforms[microphone #][frame #]
-		# positions[position stream #][frame #][x, y, z]
-		waveforms, positions = create_stream(dataset)
-
-		# Chop up waveforms and likelihoods so we can make a training set
-		window_size = 16000
-
-		waveform_chunks_, position_chunks_ = create_chunks(waveforms, positions, window_size)
-		# position_chunks[chunk][position stream #][frame] = [x, y, z]
-		position_chunks_ = position_chunks_[:, :, 0]
-		# position_chunks[chunk][position stream #] = [x, y, z]
-
-		waveform_chunks.extend(waveform_chunks_)
-		position_chunks.extend(position_chunks_)
-
-	waveform_chunks = np.array(waveform_chunks, dtype=np.float32)
-	position_chunks = np.array(position_chunks, dtype=np.float32)
+	print(waveform_chunks.shape)
 
 	kfold = KFold(n_splits=5, shuffle=True)
 
 	accuracies = []
 	for train_indexes, validation_indexes in kfold.split(waveform_chunks):
-		model = AlexaNet(8, window_size)
+		model = AlexaNet(8, window_size).to(DEVICE)
 		with torch.autograd.anomaly_mode.set_detect_anomaly(True):
 			train(
 				model,
