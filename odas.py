@@ -375,7 +375,7 @@ sne:
 {classify_config}
 """
 
-subdirectory = 'seq15-1p-0100'
+subdirectory = 'seq18-2p-0101'
 ds = load_annotated_dataset_from_path('av163_annotated/' + subdirectory, subdirectory)
 cfg = generate_odas_config_from_av163(ds, 'combined')
 
