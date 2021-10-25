@@ -4,6 +4,9 @@ from scipy.io import wavfile
 
 from av163 import AV163AnnotatedDataset, load_annotated_dataset_from_path
 
+# ODAS configuration documentation
+# https://github.com/introlab/odas/wiki/Configuration
+
 
 def generate_output_config(format: Literal['json', 'undefined'], interface: Literal['terminal', 'server', 'blackhole']):
 	"""
@@ -33,6 +36,17 @@ def generate_output_config(format: Literal['json', 'undefined'], interface: Lite
 	}}
 }}
 """
+
+
+ip = '192.168.0.13'
+def socket_output_config(port: int):
+	return f"""{{
+		format = "json";
+		interface: {{
+			type = "socket";
+			ip = "{ip}";
+		}}
+	}}"""
 
 
 def generate_sound_source_localization_config(
@@ -361,8 +375,9 @@ sne:
 {classify_config}
 """
 
-ds = load_annotated_dataset_from_path('av163_annotated/seq01-1p-0000', 'seq01-1p-0000')
-cfg = generate_odas_config_from_av163(ds, 'seq01-1p-0000')
+subdirectory = 'seq15-1p-0100'
+ds = load_annotated_dataset_from_path('av163_annotated/' + subdirectory, subdirectory)
+cfg = generate_odas_config_from_av163(ds, 'combined')
 
-with open("seq01-1p-0000.cfg", "w") as f:
-	f.write(cfg)
+# with open("seq01-1p-0000.cfg", "w") as f:
+# 	f.write(cfg)
