@@ -27,11 +27,11 @@ def active_positions_to_coarse_likelihoods_x_y(
 	batch_size = active_positions_batch.shape[0]
 
 	# [batch][coarse region] = total intensity
-	total_intensities_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
+	total_intensities_batch = torch.zeros((batch_size, num_coarse_regions), requires_grad=False, device=DEVICE)
 	# [batch][coarse region] = x
-	X_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
+	X_batch = torch.zeros((batch_size, num_coarse_regions), requires_grad=False, device=DEVICE)
 	# [batch][coarse region] = y
-	Y_batch = torch.zeros((batch_size, num_coarse_regions), device=DEVICE)
+	Y_batch = torch.zeros((batch_size, num_coarse_regions), requires_grad=False, device=DEVICE)
 	
 	for batch in range(batch_size):
 		active_positions = active_positions_batch[batch]
