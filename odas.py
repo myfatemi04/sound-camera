@@ -262,7 +262,7 @@ def generate_mic_config(mic_index: int):
 }}"""
 
 
-def generate_odas_config_from_av163(dataset: AV163AnnotatedDataset, dataset_label: str):
+def generate_odas_config_from_av163(dataset: AV163AnnotatedDataset, dataset_label: str, gain=0.0):
 	"""
 	Generates an ODAS config file from an AV163 dataset.
 	"""
@@ -270,6 +270,7 @@ def generate_odas_config_from_av163(dataset: AV163AnnotatedDataset, dataset_labe
 
 	_, frames = dataset.microphone_arrays_data[0].read_frames()
 	frames: np.ndarray = frames.reshape(frames.shape[1], frames.shape[0])
+	frames *= (10 ** gain)
 	wavfile.write(combined_file_path, 16000, frames)
 
 	number_of_mics = frames.shape[1]
@@ -375,9 +376,9 @@ sne:
 {classify_config}
 """
 
-subdirectory = 'seq18-2p-0101'
+subdirectory = 'seq03-1p-0000'
 ds = load_annotated_dataset_from_path('av163_annotated/' + subdirectory, subdirectory)
-cfg = generate_odas_config_from_av163(ds, 'combined')
+cfg = generate_odas_config_from_av163(ds, 'combined', gain=10.0)
 
 # with open("seq01-1p-0000.cfg", "w") as f:
 # 	f.write(cfg)
