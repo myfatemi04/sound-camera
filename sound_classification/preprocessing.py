@@ -16,8 +16,6 @@ def open_audio_file(file) -> Audio:
 def ensure_stereo(audio: Audio):
 	signal, sample_rate = audio
 
-	print(signal.shape)
-
 	channel_count = signal.shape[0]
 	if channel_count == 1:
 		signal = torch.stack([signal[0], signal[0]])
