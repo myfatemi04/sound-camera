@@ -5,3 +5,6 @@ scipy
 
 graphviz
 torchviz
+
+PySoundFile
+torchaudio
