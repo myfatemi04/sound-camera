@@ -15,12 +15,12 @@ class SoundClassifier(torch.nn.Module):
 				padding=padding
 			)
 			relu = torch.nn.ReLU()
-			batch_norm = torch.nn.BatchNorm2d(8)
+			batch_norm = torch.nn.BatchNorm2d(out_features)
 			torch.nn.init.kaiming_normal_(conv.weight, a=0.1)
 			conv.bias.data.zero_()
 			convolutional_layers_list += [conv, relu, batch_norm]
 
-		self.convolutional_layers = torch.nn.ModuleList(convolutional_layers_list)
+		self.convolutional_layers = torch.nn.Sequential(*convolutional_layers_list)
 
 		# Linear Classifier
 		self.pooling = torch.nn.AdaptiveAvgPool2d(output_size=1)
