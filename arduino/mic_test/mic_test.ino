@@ -1,82 +1,75 @@
 const int NUM_MICS = 2;
-const float PEAK_THRESHOLD = 800;
+const float PEAK_THRESHOLD = 500;
 const float VALL_THRESHOLD = 200;
-const int MIN_DELAY = 2000;
+const int MIN_DELAY = 1000;
 
 // Contains the decibel levels for each microphone
-float values[NUM_MICS];
+int signals[NUM_MICS];
+int prev_signals[NUM_MICS];
 // Contains the most recent frame which heard a peak
 long int most_recent_peak_start[NUM_MICS];
 long int most_recent_peak_end[NUM_MICS];
 
 long int frame = 0;
 
-void setup() {
-  // Initialize pinModes
-  for (int i = 0; i < NUM_MICS; i++) {
-    pinMode(A0 + i, INPUT);
-  }
+// Display when a sound comes from a certain direction
+int LED_intensities[NUM_MICS];
+int max_LED_intensity = 2560;
 
+// LED pins for pwm output
+const int continuous_LED_pins[6] = {
+  3, 5, 6,
+  9, 10, 11
+};
+
+void setup() {  
   // Initialize Serial output
   Serial.begin(9600);
 
-  // Initialize arrays
+  // Initialize arrays, pins
   for (int i = 0; i < NUM_MICS; i++) {
-    values[i] = 0;
+    pinMode(A0 + i, INPUT);
+    pinMode(continuous_LED_pins[i], OUTPUT);
+    signals[i] = 0;
+    prev_signals[i] = 0;
     most_recent_peak_start[i] = 0;
     most_recent_peak_end[i] = 0;
+    LED_intensities[i] = 0;
   }
 }
 
 void read_microphone_values() {
   for (int i = 0; i < NUM_MICS; i++) {
     int pure_value = analogRead(A0 + i);
-    // 512 is the center value
-    long int value = pure_value - 512;
-    // Find decibel level through power squared
-    values[i] = (float) (value * value);
+    prev_signals[i] = signals[i];
+    signals[i] = pure_value;
   }
 }
 
 void update_microphone_peaks() {
   for (int i = 0; i < NUM_MICS; i++) {
     bool in_peak = most_recent_peak_start[i] > most_recent_peak_end[i];
+    int val = abs(signals[i] - prev_signals[i]);
     // Check if the value is above the peak threshold
-    if (values[i] > PEAK_THRESHOLD && ((frame - most_recent_peak_end[i]) > MIN_DELAY)) {
+    if (val > PEAK_THRESHOLD && ((frame - most_recent_peak_end[i]) > MIN_DELAY)) {
       // If we're not already in a peak...
       if (!in_peak) {
         most_recent_peak_start[i] = frame;
         Serial.print("begin: ");
         Serial.println(i);
-//        Serial.print("New peak. (i, frame, value) = (");
-//        Serial.print(i);
-//        Serial.print(", ");
-//        Serial.print(frame);
-//        Serial.print(", ");
-//        Serial.print(values[i]);
-//        Serial.println(")");
       }
-    } else if (values[i] < VALL_THRESHOLD && ((frame - most_recent_peak_start[i]) > MIN_DELAY)) {
+    } else if (val < VALL_THRESHOLD && ((frame - most_recent_peak_start[i]) > MIN_DELAY)) {
       // If we shouldn't be in a peak anymore...
       if (in_peak) {
         most_recent_peak_end[i] = frame;
         Serial.print("end: ");
         Serial.println(i);
-//        Serial.print("End peak. (i, frame, most_recent_peak_start, value) = (");
-//        Serial.print(i);
-//        Serial.print(", ");
-//        Serial.print(frame);
-//        Serial.print(", ");
-//        Serial.print(most_recent_peak_start[i]);
-//        Serial.print(", ");
-//        Serial.print(values[i]);
-//        Serial.println(")");
       }
     }
   }
 }
 
-const int DOA_WINDOW_SIZE = 100;
+const int DOA_WINDOW_SIZE = 10;
 
 void detect_direction_of_arrival() {
   int is_peak = 0;
@@ -114,6 +107,23 @@ void detect_direction_of_arrival() {
   Serial.print(" ");
   Serial.print(earliest_permissible_peak_frame);
   Serial.println();
+
+  LED_intensities[earliest_mic] = max_LED_intensity;
+}
+
+/*
+Fades away LEDs after sounds are detected, updates the output from analogwrites
+*/
+void update_leds() {
+  for (int i = 0; i < NUM_MICS; i++) {
+    int pin = continuous_LED_pins[i];
+    if (LED_intensities[i] > 0) {
+      analogWrite(pin, LED_intensities[i] * 256 / max_LED_intensity);
+      LED_intensities[i]--;
+    } else {
+      analogWrite(pin, 0);
+    }
+  }
 }
 
 void loop() {
@@ -122,4 +132,5 @@ void loop() {
   read_microphone_values();
   update_microphone_peaks();
   detect_direction_of_arrival();
+  update_leds();
 }
