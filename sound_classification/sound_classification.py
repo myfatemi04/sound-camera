@@ -93,6 +93,8 @@ def main():
 
 	train(model, train_loader, epochs=10)
 
+	torch.save(model.state_dict(), 'sound-classifier.pt')
+
 
 if __name__ == '__main__':
 	main()
