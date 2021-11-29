@@ -1,7 +1,8 @@
-const int NUM_MICS = 2;
-const float PEAK_THRESHOLD = 500;
-const float VALL_THRESHOLD = 200;
+const int NUM_MICS = 3;
+const float PEAK_THRESHOLD = 200;
+const float VALL_THRESHOLD = 100;
 const int MIN_DELAY = 1000;
+const int DOA_WINDOW_SIZE = 10;
 
 // Contains the decibel levels for each microphone
 int signals[NUM_MICS];
@@ -16,6 +17,8 @@ long int frame = 0;
 int LED_intensities[NUM_MICS];
 int max_LED_intensity = 2560;
 
+bool USE_SERIAL = false;
+
 // LED pins for pwm output
 const int continuous_LED_pins[6] = {
   3, 5, 6,
@@ -24,6 +27,7 @@ const int continuous_LED_pins[6] = {
 
 void setup() {  
   // Initialize Serial output
+  if (USE_SERIAL)
   Serial.begin(9600);
 
   // Initialize arrays, pins
@@ -55,21 +59,23 @@ void update_microphone_peaks() {
       // If we're not already in a peak...
       if (!in_peak) {
         most_recent_peak_start[i] = frame;
-        Serial.print("begin: ");
-        Serial.println(i);
+        if (USE_SERIAL) {
+          Serial.print("begin: ");
+          Serial.println(i);
+        }
       }
     } else if (val < VALL_THRESHOLD && ((frame - most_recent_peak_start[i]) > MIN_DELAY)) {
       // If we shouldn't be in a peak anymore...
       if (in_peak) {
         most_recent_peak_end[i] = frame;
-        Serial.print("end: ");
-        Serial.println(i);
+        if (USE_SERIAL) {
+          Serial.print("end: ");
+          Serial.println(i);
+        }
       }
     }
   }
 }
-
-const int DOA_WINDOW_SIZE = 10;
 
 void detect_direction_of_arrival() {
   int is_peak = 0;
@@ -100,13 +106,15 @@ void detect_direction_of_arrival() {
     }
   }
 
-  Serial.print("sound: ");
-  Serial.print(earliest_mic);
-  Serial.print(" ");
-  Serial.print(earliest_mic_frame);
-  Serial.print(" ");
-  Serial.print(earliest_permissible_peak_frame);
-  Serial.println();
+  if (USE_SERIAL) {
+    Serial.print("sound: ");
+    Serial.print(earliest_mic);
+    Serial.print(" ");
+    Serial.print(earliest_mic_frame);
+    Serial.print(" ");
+    Serial.print(earliest_permissible_peak_frame);
+    Serial.println();
+  }
 
   LED_intensities[earliest_mic] = max_LED_intensity;
 }
