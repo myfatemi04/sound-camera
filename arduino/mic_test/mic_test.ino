@@ -1,4 +1,4 @@
-const int DOA_WINDOW_SIZE = 10;
+const int DOA_WINDOW_SIZE = 20;
 const int NUM_MICS = 3;
 const int NUM_MIC_PAIRS = 2;
 // Microphone pairs to use in cross-correlation
@@ -10,6 +10,7 @@ int XCORR_WINDOW[NUM_MIC_PAIRS][DOA_WINDOW_SIZE];
 const float PEAK_THRESHOLD = 200;
 const float VALL_THRESHOLD = 100;
 const int MIN_DELAY = 1000;
+const int LOUDNESS_THRESHOLD = 10 * DOA_WINDOW_SIZE;
 
 // Contains the decibel levels for each microphone
 int signals[NUM_MICS][DOA_WINDOW_SIZE];
@@ -21,9 +22,9 @@ long int frame = 0;
 
 // Display when a sound comes from a certain direction
 int LED_intensities[NUM_MICS];
-int max_LED_intensity = 2560;
+const int max_LED_intensity = 2560;
 
-bool USE_SERIAL = false;
+const bool ENABLE_SERIAL = true;
 
 // LED pins for pwm output
 const int continuous_LED_pins[6] = {
@@ -33,7 +34,7 @@ const int continuous_LED_pins[6] = {
 void setup()
 {
   // Initialize Serial output
-  if (USE_SERIAL)
+  if (ENABLE_SERIAL)
     Serial.begin(9600);
 
   // Initialize arrays, pins
@@ -90,13 +91,16 @@ int get_shift(int reference_signal, int comparison_signal)
 {
   int max_xcorr_offset = 0;
   long int max_xcorr_value = 0;
-  int window_center = frame - DOA_WINDOW_SIZE / 2;
+  int window_center = frame + DOA_WINDOW_SIZE / 2;
+  bool s2 = ENABLE_SERIAL && (reference_signal == 0 && comparison_signal == 1);
+  if (s2)
+    Serial.print("xcorr values: ");
   for (int offset = -DOA_WINDOW_SIZE / 2; offset < DOA_WINDOW_SIZE / 2; offset++)
   {
     // Start at the middle of the window
     // Always ensure that the indices are positive
-    int reference_signal_start_index = (window_center + DOA_WINDOW_SIZE) % DOA_WINDOW_SIZE;
-    int comparison_signal_start_index = (window_center + offset + DOA_WINDOW_SIZE) % DOA_WINDOW_SIZE;
+    int reference_signal_start_index = (window_center) % DOA_WINDOW_SIZE;
+    int comparison_signal_start_index = (window_center + offset) % DOA_WINDOW_SIZE;
     long int xcorr_value = calculate_xcorr(
         reference_signal,
         comparison_signal,
@@ -104,11 +108,24 @@ int get_shift(int reference_signal, int comparison_signal)
         comparison_signal_start_index,
         DOA_WINDOW_SIZE / 2);
 
+    if (s2)
+    {
+      // Serial.print(xcorr_value);
+      // Serial.print(" ");
+    }
+
     if (xcorr_value > max_xcorr_value)
     {
       max_xcorr_value = xcorr_value;
       max_xcorr_offset = offset;
     }
+  }
+
+  if (s2)
+  {
+    // Serial.println();
+    Serial.print("max_xcorr_value: ");
+    Serial.println(max_xcorr_value);
   }
   return max_xcorr_offset;
 }
@@ -126,94 +143,6 @@ long int calculate_xcorr(int a, int b, int a_start, int b_start, int length)
     xcorr += signals[a][a_index] * signals[b][b_index];
   }
   return xcorr;
-}
-
-void update_microphone_peaks()
-{
-  int prev_frame = get_prev_frame_index();
-  for (int i = 0; i < NUM_MICS; i++)
-  {
-    bool in_peak = most_recent_peak_start[i] > most_recent_peak_end[i];
-    int val = abs(signals[i][frame] - signals[i][prev_frame]);
-    // Check if the value is above the peak threshold
-    if (val > PEAK_THRESHOLD && ((frame - most_recent_peak_end[i]) > MIN_DELAY))
-    {
-      // If we're not already in a peak...
-      if (!in_peak)
-      {
-        most_recent_peak_start[i] = frame;
-        if (USE_SERIAL)
-        {
-          Serial.print("begin: ");
-          Serial.println(i);
-        }
-      }
-    }
-    else if (val < VALL_THRESHOLD && ((frame - most_recent_peak_start[i]) > MIN_DELAY))
-    {
-      // If we shouldn't be in a peak anymore...
-      if (in_peak)
-      {
-        most_recent_peak_end[i] = frame;
-        if (USE_SERIAL)
-        {
-          Serial.print("end: ");
-          Serial.println(i);
-        }
-      }
-    }
-  }
-}
-
-void detect_direction_of_arrival()
-{
-  int is_peak = 0;
-  long int earliest_permissible_peak_frame = frame - DOA_WINDOW_SIZE;
-  for (int i = 0; i < NUM_MICS; i++)
-  {
-    // Check that all the microphones peaked within the last DOA_WINDOW_SIZE frames
-    // and that at least one microphone peaked this frame
-    if (most_recent_peak_start[i] == frame)
-    {
-      is_peak = 1;
-    }
-    else if (most_recent_peak_start[i] < earliest_permissible_peak_frame)
-    {
-      // Not all microphones have peaked
-      return;
-    }
-  }
-
-  // No new peaks
-  if (!is_peak)
-  {
-    return;
-  }
-
-  int earliest_mic = 0;
-  long int earliest_mic_frame = most_recent_peak_start[0];
-  for (int i = 0; i < NUM_MICS; i++)
-  {
-    // Determine which microphone had the lowest delay
-    if (most_recent_peak_start[i] < earliest_mic_frame)
-    {
-      earliest_mic_frame = most_recent_peak_start[i];
-      earliest_mic = i;
-    }
-  }
-
-  if (USE_SERIAL)
-  {
-    Serial.print("sound: ");
-    Serial.print(earliest_mic);
-    Serial.print(" ");
-    Serial.print(earliest_mic_frame);
-    Serial.print(" ");
-    Serial.print(earliest_permissible_peak_frame);
-    Serial.println();
-  }
-
-  LED_intensities[earliest_mic] = max_LED_intensity;
 }
 
 /*
@@ -236,12 +165,53 @@ void update_leds()
   }
 }
 
+long int calc_loudness(int mic_id)
+{
+  long int sum = 0;
+  for (int i = 0; i < DOA_WINDOW_SIZE; i++)
+  {
+    sum += abs(signals[mic_id][i]);
+  }
+  return sum;
+}
+
 void loop()
 {
   // Increment the frame number.
   frame++;
   read_microphone_values();
-  update_microphone_peaks();
-  detect_direction_of_arrival();
-  update_leds();
+  bool leds[NUM_MICS];
+  for (int i = 0; i < NUM_MICS; i++)
+  {
+    leds[i] = false;
+  }
+  for (int pair_id = 0; pair_id < NUM_MIC_PAIRS; pair_id++)
+  {
+    int a = MIC_PAIRS[pair_id][0];
+    int b = MIC_PAIRS[pair_id][1];
+    int shift = get_shift(a, b);
+    // If shift > 0, then the signal reaches b first
+    if (shift > 0 && calc_loudness(b) > LOUDNESS_THRESHOLD)
+    {
+      leds[b] = true;
+    }
+    if (shift < 0 && calc_loudness(a) > LOUDNESS_THRESHOLD)
+    {
+      leds[a] = true;
+    }
+    if (ENABLE_SERIAL && pair_id == 0)
+    {
+      Serial.print("a/b offset: ");
+      Serial.print(b);
+      Serial.print('=');
+      Serial.print(a);
+      Serial.print(" >> ");
+      Serial.println(shift);
+    }
+  }
+  for (int i = 0; i < NUM_MICS; i++)
+  {
+    digitalWrite(continuous_LED_pins[i], leds[i] ? HIGH : LOW);
+  }
+  // update_leds();
 }
