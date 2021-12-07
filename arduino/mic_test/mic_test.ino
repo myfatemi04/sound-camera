@@ -177,6 +177,12 @@ long int calc_loudness(int mic_id)
 
 void loop()
 {
+  tone(5, 1000, 10);
+
+  delay(1000);
+
+  return;
+
   // Increment the frame number.
   frame++;
   read_microphone_values();
