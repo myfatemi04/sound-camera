@@ -7,13 +7,12 @@ def show(frame):
 	cv2.imshow('frame', frame[:, ::-1])
 
 def get_color_match(frame, color):
-	# cos theta
+	# Colors can be thought of conceptually as 3D vectors,
+	# The elements of which can be any orthogonal basis.
+	# The "match" between two colors is essentially the
+	# dot product between the two vectors. This is equivalent
+	# to the cosine of the angle between the two vectors.
 	dot = np.inner(frame, color) / (np.linalg.norm(frame, axis=2) * np.linalg.norm(color))
-	# theta
-	# theta = np.arccos(dot)
-	# theta_with_axis = theta[:, :, np.newaxis]
-	# angle_scores = (np.pi / 2 - theta_with_axis) / (np.pi / 2)
-	# scaling = 1 / (1 + np.exp(-10 * (angle_scores - 0.60)))
 	return dot
 
 desired_color = np.array([0, 0, 255])
