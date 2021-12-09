@@ -61,14 +61,31 @@ def get_color_enhanced_image(frame, color):
 	proportion = proportion[:, :, np.newaxis]
 	return frame * proportion + (np.mean(frame, axis=2, keepdims=True)) * (1 - proportion)
 
-desired_color = np.array([40, 0, 255])
+landmark_color = np.array([40, 0, 255])
+calibration_color = np.array([10, 255, 120])
+
+def get_calibration(landmarks):
+	# Calibrates the camera to the plane based on three landmarks.
+	# Assumes that the landmarks are oriented in the bottom left of the image.
+	# Assumes the top-most landmark is at the back.
+	# After that, assumes the right-most landmark is at the right.
+	# The remaining landmark is the center.
+	topmost_idx = max(range(len(landmarks)), key=lambda i: landmarks[i][1])
+	topmost = landmarks[topmost_idx]
+	landmarks = landmarks[topmost_idx:] + landmarks[:topmost_idx]
+	rightmost_idx = max(range(len(landmarks)), key=lambda i: landmarks[i][0])
+	rightmost = landmarks[rightmost_idx]
+	landmarks = landmarks[rightmost_idx:] + landmarks[:rightmost_idx]
+	center = landmarks[0]
+
+	return  (center, topmost, rightmost)
 
 while True:
 	_, frame = cap.read()
 	
-	conv = get_color_enhanced_image(frame, desired_color)
+	conv = get_color_enhanced_image(frame, calibration_color)
 
-	for shape, match, center in get_color_contours(frame, desired_color, 0.9):
+	for shape, match, center in get_color_contours(frame, calibration_color, 0.9):
 		if match > 0.95:
 			cv2.circle(conv, center, 3, (0, int(255 * match), 0), -1)
 
