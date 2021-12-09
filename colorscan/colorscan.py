@@ -105,14 +105,22 @@ def get_transform_to_plane_position(landmarks):
 	origin, i, j = get_calibration_basis(landmarks)
 	return lambda position: get_transformed_position(origin, i, j, position)
 
+transform_to_plane_position = None
+
 while True:
 	_, frame = cap.read()
 	
 	conv = get_color_enhanced_image(frame, calibration_color)
 
-	for shape, match, center in get_color_contours(frame, calibration_color, 0.9):
-		if match > 0.95:
-			cv2.circle(conv, center, 3, (0, int(255 * match), 0), -1)
+	if transform_to_plane_position is None:
+		landmarks = []
+		for shape, match, center in get_color_contours(frame, calibration_color, 0.9):
+			if match > 0.95:
+				landmarks.append(center)
+
+		if len(landmarks) == 3:
+			transform_to_plane_position = get_transform_to_plane_position(landmarks)
+			print("Calibrated.")
 
 	show(conv.astype(np.uint8))
 
