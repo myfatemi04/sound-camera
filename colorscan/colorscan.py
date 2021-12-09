@@ -64,12 +64,13 @@ def get_color_enhanced_image(frame, color):
 landmark_color = np.array([40, 0, 255])
 calibration_color = np.array([10, 255, 120])
 
-def get_calibration(landmarks):
+def get_calibration_basis(landmarks):
 	# Calibrates the camera to the plane based on three landmarks.
 	# Assumes that the landmarks are oriented in the bottom left of the image.
 	# Assumes the top-most landmark is at the back.
 	# After that, assumes the right-most landmark is at the right.
 	# The remaining landmark is the center.
+	# This function returns the origin, the x-axis, and the y-axis.
 	topmost_idx = max(range(len(landmarks)), key=lambda i: landmarks[i][1])
 	topmost = landmarks[topmost_idx]
 	landmarks = landmarks[topmost_idx:] + landmarks[:topmost_idx]
@@ -78,7 +79,31 @@ def get_calibration(landmarks):
 	landmarks = landmarks[rightmost_idx:] + landmarks[:rightmost_idx]
 	center = landmarks[0]
 
-	return  (center, topmost, rightmost)
+	i = (rightmost[0] - center[0], rightmost[1] - center[1])
+	j = (topmost[0] - center[0], topmost[1] - center[1])
+
+	return (center, i, j)
+
+def get_transformed_position(origin, i, j, position):
+	# Transforms a position from the plane to the camera.
+	# The origin is the center of the camera.
+	# The i and j vectors are the x and y axes of the camera.
+	# The position is a tuple of the x and y coordinates of the position.
+	
+	# Find relative positions.
+	x = position[0] - origin[0]
+	y = position[1] - origin[1]
+
+	# x dot i, y dot j
+	return (x * i[0] + y * i[1], x * j[0] + y * j[1])
+
+def get_transform_to_plane_position(landmarks):
+	if len(landmarks) < 3:
+		return None
+
+	# Returns a function that transforms a position from the camera to a position on the plane.
+	origin, i, j = get_calibration_basis(landmarks)
+	return lambda position: get_transformed_position(origin, i, j, position)
 
 while True:
 	_, frame = cap.read()
