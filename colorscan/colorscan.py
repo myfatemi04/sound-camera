@@ -69,13 +69,20 @@ def get_calibration_basis(landmarks):
 	# After that, assumes the right-most landmark is at the right.
 	# The remaining landmark is the center.
 	# This function returns the origin, the x-axis, and the y-axis.
-	topmost_idx = max(range(len(landmarks)), key=lambda i: landmarks[i][1])
+	# Remember, images are flipped along the Y axis
+
+	print(landmarks)
+
+	topmost_idx = max(range(len(landmarks)), key=lambda i: -landmarks[i][1])
 	topmost = landmarks[topmost_idx]
-	landmarks = landmarks[topmost_idx:] + landmarks[:topmost_idx]
-	rightmost_idx = max(range(len(landmarks)), key=lambda i: landmarks[i][0])
+	landmarks = landmarks[topmost_idx + 1:] + landmarks[:topmost_idx]
+	# !!! flipped 
+	rightmost_idx = max(range(len(landmarks)), key=lambda i: -landmarks[i][0])
 	rightmost = landmarks[rightmost_idx]
-	landmarks = landmarks[rightmost_idx:] + landmarks[:rightmost_idx]
+	landmarks = landmarks[rightmost_idx + 1:] + landmarks[:rightmost_idx]
 	center = landmarks[0]
+
+	print(topmost, rightmost, center)
 
 	i = (rightmost[0] - center[0], rightmost[1] - center[1])
 	j = (topmost[0] - center[0], topmost[1] - center[1])
@@ -104,41 +111,61 @@ def get_transform_to_plane_position(landmarks):
 	return lambda position: get_transformed_position(origin, i, j, position)
 
 transform_to_plane_position = None
+origin = None
+i = None
+j = None
 
-detection_color = np.array([40, 0, 255])
-calibration_color = np.array([10, 255, 120])
+# calibration_color = np.array([40, 0, 255])
+calibration_color = np.array([20, 20, 163])
+# detection_color = np.array([3, 252, 28])
+detection_color = np.array([37, 90, 25])
 
 estimated_locations_canvas = np.zeros((640, 480, 3), dtype=np.uint8)
 
 while True:
 	_, frame = cap.read()
 
+	show(frame, "Color")
+
+	detection_sketched = get_color_enhanced_image(frame, detection_color).astype(np.uint8)
+
 	if transform_to_plane_position is None:
 		calibration_landmarks = []
 		for shape, match, center in get_color_contours(frame, calibration_color, 0.9):
-			if match > 0.95:
+			if match > 0.7:
 				calibration_landmarks.append(center)
 
 		if len(calibration_landmarks) == 3:
-			transform_to_plane_position = get_transform_to_plane_position(calibration_landmarks)
+			origin, i, j = get_calibration_basis(calibration_landmarks)
+			transform_to_plane_position = lambda position: get_transformed_position(origin, i, j, position)
 			print("Calibrated.")
-	else:
+
+	if transform_to_plane_position is not None:
+		cv2.circle(detection_sketched, origin, 5, (255, 255, 255), -1)
+		cv2.line(detection_sketched, origin, (origin[0] + i[0], origin[1] + i[1]), (255, 0, 0), 2)
+		cv2.line(detection_sketched, origin, (origin[0] + j[0], origin[1] + j[1]), (0, 0, 255), 2)
 		detection_landmarks = []
 		for shape, match, center in get_color_contours(frame, detection_color, 0.9):
-			if match > 0.95:
+			if match > 0.6:
+				cv2.circle(detection_sketched, center, 5, (255, 255, 255), -1)
 				detection_landmarks.append(center)
 		
 		detection_transformed_positions = list(map(transform_to_plane_position, detection_landmarks))
+
+		print(detection_transformed_positions)
 		
 		# Render the estimated locations
 		estimated_locations_canvas.fill(0)
 		for position in detection_transformed_positions:
-			cv2.circle(estimated_locations_canvas, position, 5, (255, 255, 255), 1)
+			x = position[0] / np.linalg.norm(i)
+			y = position[1] / np.linalg.norm(j)
+			
+			cv2.circle(estimated_locations_canvas, (int(x), int(y)), 5, (255, 255, 255), 1)
 
 		show(estimated_locations_canvas, "Estimated Locations")
 
 	show(get_color_enhanced_image(frame, calibration_color).astype(np.uint8), "Calibration markers")
-	show(get_color_enhanced_image(frame, detection_color).astype(np.uint8), "Detection markers")
+	show(detection_sketched, "Detection markers")
 
 	if cv2.waitKey(1) & 0xFF == ord('q'):
 		break
