@@ -3,8 +3,8 @@ import numpy as np
 
 cap = cv2.VideoCapture(0)
 
-def show(frame):
-	cv2.imshow('frame', frame[:, ::-1])
+def show(frame, window_name='frame'):
+	cv2.imshow(window_name, frame[:, ::-1])
 
 def get_color_match(frame, color):
 	# Colors can be thought of conceptually as 3D vectors,
@@ -55,14 +55,12 @@ def dilate_erode(image, dilations, erosions):
 		image = cv2.erode(image, kernel)
 	return image
 
-def get_color_enhanced_image(frame, color):
+def get_color_enhanced_image(frame, color) -> np.ndarray:
 	match = get_color_match(frame, color)
 	proportion = 1 / (1 + np.exp(-100 * (match - 0.95)))
 	proportion = proportion[:, :, np.newaxis]
-	return frame * proportion + (np.mean(frame, axis=2, keepdims=True)) * (1 - proportion)
-
-landmark_color = np.array([40, 0, 255])
-calibration_color = np.array([10, 255, 120])
+	gray_frame = (np.mean(frame, axis=2, keepdims=True))
+	return frame * proportion + gray_frame * (1 - proportion)
 
 def get_calibration_basis(landmarks):
 	# Calibrates the camera to the plane based on three landmarks.
@@ -107,22 +105,40 @@ def get_transform_to_plane_position(landmarks):
 
 transform_to_plane_position = None
 
+detection_color = np.array([40, 0, 255])
+calibration_color = np.array([10, 255, 120])
+
+estimated_locations_canvas = np.zeros((640, 480, 3), dtype=np.uint8)
+
 while True:
 	_, frame = cap.read()
-	
-	conv = get_color_enhanced_image(frame, calibration_color)
 
 	if transform_to_plane_position is None:
-		landmarks = []
+		calibration_landmarks = []
 		for shape, match, center in get_color_contours(frame, calibration_color, 0.9):
 			if match > 0.95:
-				landmarks.append(center)
+				calibration_landmarks.append(center)
 
-		if len(landmarks) == 3:
-			transform_to_plane_position = get_transform_to_plane_position(landmarks)
+		if len(calibration_landmarks) == 3:
+			transform_to_plane_position = get_transform_to_plane_position(calibration_landmarks)
 			print("Calibrated.")
+	else:
+		detection_landmarks = []
+		for shape, match, center in get_color_contours(frame, detection_color, 0.9):
+			if match > 0.95:
+				detection_landmarks.append(center)
+		
+		detection_transformed_positions = list(map(transform_to_plane_position, detection_landmarks))
+		
+		# Render the estimated locations
+		estimated_locations_canvas.fill(0)
+		for position in detection_transformed_positions:
+			cv2.circle(estimated_locations_canvas, position, 5, (255, 255, 255), 1)
 
-	show(conv.astype(np.uint8))
+		show(estimated_locations_canvas, "Estimated Locations")
+
+	show(get_color_enhanced_image(frame, calibration_color).astype(np.uint8), "Calibration markers")
+	show(get_color_enhanced_image(frame, detection_color).astype(np.uint8), "Detection markers")
 
 	if cv2.waitKey(1) & 0xFF == ord('q'):
 		break
