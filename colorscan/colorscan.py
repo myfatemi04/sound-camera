@@ -15,14 +15,15 @@ def get_color_match(frame, color):
 	dot = np.inner(frame, color) / (np.linalg.norm(frame, axis=2) * np.linalg.norm(color))
 	return dot
 
-desired_color = np.array([0, 0, 255])
+desired_color = np.array([40, 0, 255])
 
 while True:
 	_, frame = cap.read()
 
 	# \frac{1}{1+e^{-\left(10\left(x-0.5\right)\right)}}
 
-	dot_with_axis = get_color_match(frame, desired_color)[:, :, np.newaxis]
+	dot = get_color_match(frame, desired_color)
+	dot_with_axis = dot[:, :, np.newaxis]
 	scaling = 1 / (1 + np.exp(-100 * (dot_with_axis - 0.95)))
 	conv = frame * scaling + (np.mean(frame, axis=2, keepdims=True)) * (1 - scaling)
 
@@ -45,9 +46,25 @@ while True:
 
 	contours = sorted(contours, key=cv2.contourArea, reverse=True)
 
-	cv2.drawContours(color_match_pixels, contours[:4], -1, (0, 0, 255), 1)
+	mask: np.ndarray = np.zeros(frame.shape[:-1], np.uint8)
+	for i, contour in enumerate(contours):
+		moments = cv2.moments(contour)
+		if moments['m00'] > 0:
+			x = int(moments['m10'] / moments['m00'])
+			y = int(moments['m01'] / moments['m00'])
 
-	show(color_match_pixels)
+			# create a mask for the contour
+			mask.fill(0)
+			cv2.drawContours(mask, contours, i, 1, -1)
+
+			# find the average color match
+			average_color_match = np.sum(scaling[:, :, 0] * mask) / np.sum(mask)
+
+			if average_color_match > 0.2:
+				cv2.circle(conv, (x, y), 3, (0, int(255 * average_color_match), 0), -1)
+
+	# show(color_match_pixels)
+	show(conv.astype(np.uint8))
 
 	if cv2.waitKey(1) & 0xFF == ord('q'):
 		break
