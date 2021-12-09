@@ -15,6 +15,24 @@ def get_color_match(frame, color):
 	dot = np.inner(frame, color) / (np.linalg.norm(frame, axis=2) * np.linalg.norm(color))
 	return dot
 
+def get_color_contours(frame, color):
+	# The "contour" of a color is the set of points in the
+	# image that have the same color as the color.
+	# This is equivalent to finding the points in the image
+	# that have the same dot product as the color.
+	dot = get_color_match(frame, color)
+	contours = np.where(dot >= 0.9)
+	return contours
+
+def dilate_erode(image, dilations, erosions):
+	kernel = np.ones((3, 3), np.uint8)
+	# Dilate and erode the image to remove noise.
+	for _ in range(dilations):
+		image = cv2.dilate(image, kernel)
+	for _ in range(erosions):
+		image = cv2.erode(image, kernel)
+	return image
+
 desired_color = np.array([40, 0, 255])
 
 while True:
@@ -27,24 +45,21 @@ while True:
 	scaling = 1 / (1 + np.exp(-100 * (dot_with_axis - 0.95)))
 	conv = frame * scaling + (np.mean(frame, axis=2, keepdims=True)) * (1 - scaling)
 
-	# show(conv.astype(np.uint8))
+	color_match = dot_with_axis
+	# color_match -= np.min(color_match)
+	# color_match /= np.max(color_match)
+	color_match_pixels = ((color_match) * 255).astype(np.uint8)
+	# color_match_pixels = cv2.equalizeHist(color_match_pixels)
+	color_match_pixels = cv2.bilateralFilter(color_match_pixels, 9, 75, 75)
+	# color_match_pixels = dilate_erode(color_match_pixels, 3, 4)
+	# color_match_pixels = cv2.cvtColor(color_match_pixels, cv2.COLOR_GRAY2BGR)
 
-	color_match = dot_with_axis > 0.9
-	color_match_pixels = color_match * np.uint8(255)
-	# dilate
-	color_match_pixels = cv2.dilate(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.dilate(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.dilate(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.erode(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.erode(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.erode(color_match_pixels, np.ones((3, 3), np.uint8))
-	color_match_pixels = cv2.erode(color_match_pixels, np.ones((3, 3), np.uint8))
+	# print(color_match_pixels.shape)
 
-	contours, hierarchy = cv2.findContours(color_match.astype(np.uint8), cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
-
-	color_match_pixels = cv2.cvtColor(color_match_pixels, cv2.COLOR_GRAY2BGR)
-
+	contours, hierarchy = cv2.findContours((color_match > 0.9).astype(np.uint8), cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
 	contours = sorted(contours, key=cv2.contourArea, reverse=True)
+
+	# print(contours)
 
 	mask: np.ndarray = np.zeros(frame.shape[:-1], np.uint8)
 	for i, contour in enumerate(contours):
@@ -58,9 +73,11 @@ while True:
 			cv2.drawContours(mask, contours, i, 1, -1)
 
 			# find the average color match
-			average_color_match = np.sum(scaling[:, :, 0] * mask) / np.sum(mask)
+			average_color_match = np.sum(color_match[:, :, 0] * mask) / np.sum(mask)
 
-			if average_color_match > 0.2:
+			# print(average_color_match)
+
+			if average_color_match > 0.95:
 				cv2.circle(conv, (x, y), 3, (0, int(255 * average_color_match), 0), -1)
 
 	# show(color_match_pixels)
