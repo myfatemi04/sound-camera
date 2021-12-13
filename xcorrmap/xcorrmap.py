@@ -50,6 +50,9 @@ class XCorrMap:
 def main():
 	import matplotlib.pyplot as plt
 	from simsnd import SimulatedScene
+	from scipy.io import wavfile
+
+	sr, signal = wavfile.read('test.wav')
 
 	# speed of sound = 343 m / s
 	# frames per second = 44100 Hz
@@ -57,37 +60,47 @@ def main():
 
 	# A bunch of simulated sound source generators
 	sound_sources = [
-		# (10, 10, lambda t: np.sin(2 * np.pi * 440 * t)),
-		# (5, 10, lambda t: np.sin(2 * np.pi * 880 * t)),
-		(-10, 9, lambda t: (np.sin(2 * np.pi * 440 * (t / 44100))) if 0 < t < 1000 else 0),
+		(-10, -5, lambda t: signal[t] if t > 0 else 0),
+		(-10, 5, lambda t: signal[t] if t > 0 else 0),
+		(10, 5, lambda t: signal[t] if t > 0 else 0),
 	]
 
-	scene = SimulatedScene(sound_sources, 44100 / 343)
+	scene = SimulatedScene(sound_sources, sr / 343)
 	
-	xm = XCorrMap(44100 / 343)
-	
-	a = (0, 0)
-	b = (5, 0)
-	c = (0, 5)
+	xm = XCorrMap(sr / 343)
 
-	a_signal = scene.record(*a, 0, 44100)
-	b_signal = scene.record(*b, 0, 44100)
-	c_signal = scene.record(*c, 0, 44100)
+	scale = 0.25
+	
+	a = (-scale, -scale)
+	b = (scale, -scale)
+	c = (0, scale)
+	d = (0, 0)
+
+	start = sr * 1
+	end = start + sr * 1
+
+	a_signal = scene.record(*a, start, end)
+	b_signal = scene.record(*b, start, end)
+	c_signal = scene.record(*c, start, end)
+	d_signal = scene.record(*d, start, end)
 
 	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
 	xm.add_xcorr(calculate_xcorr(a_signal, c_signal), *a, *c)
-	xm.add_xcorr(calculate_xcorr(b_signal, c_signal), *b, *c)
+	xm.add_xcorr(calculate_xcorr(c_signal, d_signal), *c, *d)
+	xm.add_xcorr(calculate_xcorr(a_signal, d_signal), *a, *d)
 
-	canvas = np.zeros((100, 100))
+	width = 500
+	height = 500
+	canvas = np.ones((height, width))
 
-	for y in range(100):
-		for x in range(100):
-			canvas[y][x] = xm.calculate_likelihood(x - 50, y - 50)
+	for y in range(width):
+		for x in range(height):
+			canvas[y][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
 
 	for (x, y, _) in sound_sources:
-		canvas[y + 50][x + 50] = 1
+		canvas[y + width // 2][x + height // 2] = 1
 	
-	plt.imshow(canvas)
+	plt.imshow(canvas ** 4)
 	plt.show()
 
 if __name__ == '__main__':
