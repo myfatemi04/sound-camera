@@ -46,3 +46,40 @@ class XCorrMap:
 		"""
 
 		self.xcorrs.append((correlation, ax, ay, bx, by))
+
+def main():
+	import matplotlib.pyplot as plt
+
+	# speed of sound = 343 m / s
+	# frames per second = 44100 Hz
+	# frames per distance = 44100 / 343
+	
+	xm = XCorrMap(44100 / 343)
+	
+	a = (0, 0)
+	b = (1, 0)
+	c = (0, 1)
+
+	a_signal = np.zeros((44100,))
+	a_signal[:10] = 1
+
+	b_signal = np.zeros((44100,))
+	b_signal[10:20] = 1
+
+	c_signal = np.zeros((44100,))
+	c_signal[20:30] = 1
+
+	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
+	xm.add_xcorr(calculate_xcorr(a_signal, c_signal), *a, *c)
+
+	canvas = np.zeros((100, 100))
+
+	for y in range(100):
+		for x in range(100):
+			canvas[y][x] = xm.calculate_likelihood(x - 50, y - 50)
+	
+	plt.imshow(canvas)
+	plt.show()
+
+if __name__ == '__main__':
+	main()
