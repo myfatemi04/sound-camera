@@ -1,6 +1,8 @@
 from typing import List, Tuple
 import numpy as np
 
+from oscilloscope_sample import calculate_sample_rate, read_oscilloscope_csv
+
 def calculate_xcorr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 	return np.correlate(a, b, mode='full')
 
@@ -49,45 +51,58 @@ class XCorrMap:
 
 def main():
 	import matplotlib.pyplot as plt
-	from simsnd import SimulatedScene
-	from scipy.io import wavfile
+	# from simsnd import Scene
+	# from scipy.io import wavfile
 
-	sr, signal = wavfile.read('test.wav')
+	# sr, signal = wavfile.read('test.wav')
 
-	# speed of sound = 343 m / s
-	# frames per second = 44100 Hz
-	# frames per distance = 44100 / 343
+	# # speed of sound = 343 m / s
+	# # frames per second = 44100 Hz
+	# # frames per distance = 44100 / 343
 
-	# A bunch of simulated sound source generators
-	sound_sources = [
-		(-10, -5, lambda t: signal[t] if t > 0 else 0),
-		(-10, 5, lambda t: signal[t] if t > 0 else 0),
-		(10, 5, lambda t: signal[t] if t > 0 else 0),
-	]
+	# # A bunch of simulated sound source generators
+	# sound_sources = [
+	# 	(-10, -5, lambda t: signal[t] if t > 0 else 0),
+	# 	(-10, 5, lambda t: signal[t] if t > 0 else 0),
+	# 	(10, 5, lambda t: signal[t] if t > 0 else 0),
+	# ]
 
-	scene = SimulatedScene(sound_sources, sr / 343)
+	# scene = Scene(sound_sources, sr / 343)
+
+	oscope = read_oscilloscope_csv('oscope0.csv')
+	# only select data after the threshold was triggered
+	# and only select a certain period of that data, too
+	oscope = oscope[(0 <= oscope.index) & (oscope.index < 0.01)]
+	sr = int(1 / calculate_sample_rate(oscope))
 	
 	xm = XCorrMap(sr / 343)
 
-	scale = 0.25
+	a = (0, 0)
+	b = (0.07, 0)
+	c = (0, -0.12)
+
+	# scale = 0.25
 	
-	a = (-scale, -scale)
-	b = (scale, -scale)
-	c = (0, scale)
-	d = (0, 0)
+	# a = (-scale, -scale)
+	# b = (scale, -scale)
+	# c = (0, scale)
+	# d = (0, 0)
 
 	start = sr * 1
 	end = start + sr * 1
 
-	a_signal = scene.record(*a, start, end)
-	b_signal = scene.record(*b, start, end)
-	c_signal = scene.record(*c, start, end)
-	d_signal = scene.record(*d, start, end)
+	a_signal = oscope['CH1'].to_numpy()
+	b_signal = oscope['CH2'].to_numpy()
+	c_signal = oscope['CH3'].to_numpy()
+
+	print(len(a_signal))
+
+	# a_signal = scene.record(*a, start, end)
+	# b_signal = scene.record(*b, start, end)
+	# c_signal = scene.record(*c, start, end)
 
 	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
-	xm.add_xcorr(calculate_xcorr(a_signal, c_signal), *a, *c)
-	xm.add_xcorr(calculate_xcorr(c_signal, d_signal), *c, *d)
-	xm.add_xcorr(calculate_xcorr(a_signal, d_signal), *a, *d)
+	xm.add_xcorr(calculate_xcorr(b_signal, c_signal), *b, *c)
 
 	width = 500
 	height = 500
@@ -97,8 +112,8 @@ def main():
 		for x in range(height):
 			canvas[y][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
 
-	for (x, y, _) in sound_sources:
-		canvas[y + width // 2][x + height // 2] = 1
+	# for (x, y, _) in sound_sources:
+	# 	canvas[y + width // 2][x + height // 2] = 1
 	
 	plt.imshow(canvas ** 4)
 	plt.show()
