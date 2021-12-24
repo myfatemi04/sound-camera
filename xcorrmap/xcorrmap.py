@@ -69,7 +69,7 @@ def main():
 
 	# scene = Scene(sound_sources, sr / 343)
 
-	oscope = read_oscilloscope_csv('oscope0.csv')
+	oscope = read_oscilloscope_csv('tek0003ALL.csv')
 	# only select data after the threshold was triggered
 	# and only select a certain period of that data, too
 	oscope = oscope[(0 <= oscope.index) & (oscope.index < 0.01)]
@@ -77,29 +77,20 @@ def main():
 	
 	xm = XCorrMap(sr / 343)
 
+	# A C
+	# 
+	# B
+	# where A is the origin.
+
 	a = (0, 0)
-	b = (0.07, 0)
-	c = (0, -0.12)
-
-	# scale = 0.25
-	
-	# a = (-scale, -scale)
-	# b = (scale, -scale)
-	# c = (0, scale)
-	# d = (0, 0)
-
-	start = sr * 1
-	end = start + sr * 1
+	b = (0, +0.1225)
+	c = (0.0525, 0)
 
 	a_signal = oscope['CH1'].to_numpy()
 	b_signal = oscope['CH2'].to_numpy()
 	c_signal = oscope['CH3'].to_numpy()
 
-	print(len(a_signal))
-
-	# a_signal = scene.record(*a, start, end)
-	# b_signal = scene.record(*b, start, end)
-	# c_signal = scene.record(*c, start, end)
+	print("Signal length:", len(a_signal))
 
 	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
 	xm.add_xcorr(calculate_xcorr(b_signal, c_signal), *b, *c)
