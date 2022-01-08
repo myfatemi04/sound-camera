@@ -24,8 +24,13 @@ class XCorrMap:
 		for (xcorr, ax, ay, bx, by) in self.xcorrs:
 			distance_a = np.sqrt((x - ax)**2 + (y - ay)**2)
 			distance_b = np.sqrt((x - bx)**2 + (y - by)**2)
-			frame_difference = int((distance_a - distance_b) * self.frames_per_distance)
-			correlation += xcorr[len(xcorr) // 2 + frame_difference]
+			frame_difference_float = (distance_a - distance_b) * self.frames_per_distance
+			frame_difference_lower = int(np.floor(frame_difference_float))
+			split = frame_difference_float - frame_difference_lower
+			xcorr_lower = xcorr[len(xcorr) // 2 + frame_difference_lower]
+			xcorr_upper = xcorr[len(xcorr) // 2 + frame_difference_lower + 1]
+			# linear interpolation; allows for better gradients
+			correlation += (1 - split) * xcorr_lower + split * xcorr_upper
 
 		return correlation
 
@@ -54,7 +59,6 @@ class XCorrMap:
 		x1 = self.calculate_likelihood(x + dx, y)
 		y0 = self.calculate_likelihood(x, y - dy)
 		y1 = self.calculate_likelihood(x, y + dy)
-		print(x0, x1, y0, y1)
 		return ((x1 - x0) / (2 * dx), (y1 - y0) / (2 * dy))
 
 	def find_closest_max(self, x: float, y: float):
@@ -64,9 +68,9 @@ class XCorrMap:
 		"""
 
 		gradient_clip = 1
-		lr = 0.01
+		lr = 1
 
-		for i in range(100):
+		for i in range(1000):
 			fx, fy = self.calculate_gradient(x, y)
 			fx = np.clip(fx, -gradient_clip, gradient_clip)
 			fy = np.clip(fy, -gradient_clip, gradient_clip)
@@ -123,7 +127,7 @@ def main():
 	print("XCorr time:", canvas_start - xcorr_start)
 	print("Canvas time:", end - canvas_start)
 
-	print(xm.find_closest_max(-1, -1))
+	print(xm.find_closest_max(100, -1))
 
 	plt.imshow(canvas ** 4)
 	plt.show()
