@@ -3,8 +3,9 @@ import numpy as np
 
 from oscilloscope_sample import calculate_sample_rate, read_oscilloscope_csv
 
+# THIS IS NORMALIZED
 def calculate_xcorr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-	return np.correlate(a, b, mode='full')
+	return np.correlate(a, b, mode='full') / (np.linalg.norm(a) * np.linalg.norm(b))
 
 # for pairs of signals, generates a 2D map that represents likelihood of sound sources
 class XCorrMap:
@@ -48,8 +49,33 @@ class XCorrMap:
 
 		self.xcorrs.append((correlation, ax, ay, bx, by))
 
+	def calculate_gradient(self, x: float, y: float, dx: float = 0.01, dy: float = 0.01):
+		x0 = self.calculate_likelihood(x - dx, y)
+		x1 = self.calculate_likelihood(x + dx, y)
+		y0 = self.calculate_likelihood(x, y - dy)
+		y1 = self.calculate_likelihood(x, y + dy)
+		print(x0, x1, y0, y1)
+		return ((x1 - x0) / (2 * dx), (y1 - y0) / (2 * dy))
+
+	def find_closest_max(self, x: float, y: float):
+		"""
+		gradient ascent!
+		calculates the gradient of the likelihood function at a given point.
+		"""
+
+		lr = 0.01
+
+		for i in range(100):
+			gradient = self.calculate_gradient(x, y)
+			print(gradient)
+			x += gradient[0] * lr
+			y += gradient[1] * lr
+
+		return x, y
+
 def main():
 	import matplotlib.pyplot as plt
+	import time
 
 	oscope = read_oscilloscope_csv('tek0008ALL.csv')
 	# only select data after the threshold was triggered
@@ -74,9 +100,13 @@ def main():
 
 	print("Signal length:", len(a_signal))
 
+	xcorr_start = time.time()
+
 	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
 	xm.add_xcorr(calculate_xcorr(b_signal, c_signal), *b, *c)
 	xm.add_xcorr(calculate_xcorr(c_signal, a_signal), *c, *a)
+
+	canvas_start = time.time()
 
 	width = 500
 	height = 500
@@ -85,6 +115,13 @@ def main():
 	for y in range(width):
 		for x in range(height):
 			canvas[y][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
+
+	end = time.time()
+
+	print("XCorr time:", canvas_start - xcorr_start)
+	print("Canvas time:", end - canvas_start)
+
+	print(xm.find_closest_max(-1, -1))
 
 	plt.imshow(canvas ** 4)
 	plt.show()
