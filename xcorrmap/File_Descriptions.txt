@@ -1,2 +1,11 @@
-tek0001ALL - speaker is roughly 5cm in front of mics 1 and 3.
-tek0003ALL - speaker is roughly 23cm back and to the left behind mic 2 at a 45 degree angle.
+# 0 deg starts from the y axis
+tek0001ALL.csv: speaker is roughly 5cm in front of mics 1 and 3.
+tek0003ALL.csv: speaker is roughly 23cm back and to the left behind mic 2 at a 45 degree angle.
+tek0004ALL.csv: multiple speakers, 185deg and 300 deg (very very very rough estimates)
+tek0005ALL.csv: same speaker arrangement, but the second speaker is angled towards the array
+tek0006ALL.csv: same speaker arrangement, but the second speaker is angled towards the array
+tek0008ALL.csv: same speaker arrangement, but the second speaker is angled towards the array
+tek0009ALL.csv: speakers at 45deg and 135deg
+tek0010ALL.csv: speakers at 45deg
+tek0012ALL.csv: speakers at 45deg and 135deg
+tek0013ALL.csv: speakers at 60deg and 135deg
