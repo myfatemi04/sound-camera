@@ -70,14 +70,33 @@ class XCorrMap:
 		gradient_clip = 1
 		lr = 1
 
-		for i in range(1000):
+		for _ in range(100):
 			fx, fy = self.calculate_gradient(x, y)
 			fx = np.clip(fx, -gradient_clip, gradient_clip)
 			fy = np.clip(fy, -gradient_clip, gradient_clip)
-			x += fx * lr
-			y += fy * lr
+			x += lr * fx
+			y += lr * fy
+			print("x: {}, y: {}, likelihood: {}".format(x, y, self.calculate_likelihood(x, y)))
 
 		return x, y
+
+	def find_best_angles(self, radius: float):
+		prev_likelihood = 0
+		angles = []
+		best_theta = None
+		# go in 360 steps
+		for theta in np.linspace(0, 2 * np.pi, 360):
+			x = radius * np.cos(theta)
+			y = radius * np.sin(theta)
+			likelihood = self.calculate_likelihood(x, y)
+			if likelihood > prev_likelihood:
+				prev_likelihood = likelihood
+				best_theta = theta
+			elif likelihood < prev_likelihood:
+				if best_theta is not None:
+					angles.append((best_theta, prev_likelihood))
+					best_theta = None
+		return angles
 
 def main():
 	import matplotlib.pyplot as plt
@@ -118,16 +137,16 @@ def main():
 	height = 500
 	canvas = np.ones((height, width))
 
-	for y in range(width):
-		for x in range(height):
-			canvas[y][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
+	for y in range(height):
+		for x in range(width):
+			canvas[height - y - 1][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
 
 	end = time.time()
 
 	print("XCorr time:", canvas_start - xcorr_start)
 	print("Canvas time:", end - canvas_start)
 
-	print(xm.find_closest_max(100, -1))
+	print(xm.find_best_angles(10))
 
 	plt.imshow(canvas ** 4)
 	plt.show()
