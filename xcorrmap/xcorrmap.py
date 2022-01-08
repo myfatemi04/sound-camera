@@ -7,7 +7,6 @@ def calculate_xcorr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 	return np.correlate(a, b, mode='full')
 
 # for pairs of signals, generates a 2D map that represents likelihood of sound sources
-
 class XCorrMap:
 	def __init__(self, frames_per_distance):
 		self.xcorrs: List[Tuple[np.ndarray, float, float, float, float]] = []
@@ -51,25 +50,8 @@ class XCorrMap:
 
 def main():
 	import matplotlib.pyplot as plt
-	# from simsnd import Scene
-	# from scipy.io import wavfile
 
-	# sr, signal = wavfile.read('test.wav')
-
-	# # speed of sound = 343 m / s
-	# # frames per second = 44100 Hz
-	# # frames per distance = 44100 / 343
-
-	# # A bunch of simulated sound source generators
-	# sound_sources = [
-	# 	(-10, -5, lambda t: signal[t] if t > 0 else 0),
-	# 	(-10, 5, lambda t: signal[t] if t > 0 else 0),
-	# 	(10, 5, lambda t: signal[t] if t > 0 else 0),
-	# ]
-
-	# scene = Scene(sound_sources, sr / 343)
-
-	oscope = read_oscilloscope_csv('tek0003ALL.csv')
+	oscope = read_oscilloscope_csv('tek0008ALL.csv')
 	# only select data after the threshold was triggered
 	# and only select a certain period of that data, too
 	oscope = oscope[(0 <= oscope.index) & (oscope.index < 0.01)]
@@ -94,6 +76,7 @@ def main():
 
 	xm.add_xcorr(calculate_xcorr(a_signal, b_signal), *a, *b)
 	xm.add_xcorr(calculate_xcorr(b_signal, c_signal), *b, *c)
+	xm.add_xcorr(calculate_xcorr(c_signal, a_signal), *c, *a)
 
 	width = 500
 	height = 500
@@ -103,9 +86,6 @@ def main():
 		for x in range(height):
 			canvas[y][x] = max(1.0, xm.calculate_likelihood((x - width // 2) / 5, (y - height // 2) / 5))
 
-	# for (x, y, _) in sound_sources:
-	# 	canvas[y + width // 2][x + height // 2] = 1
-	
 	plt.imshow(canvas ** 4)
 	plt.show()
 
