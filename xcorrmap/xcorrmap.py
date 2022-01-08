@@ -63,13 +63,15 @@ class XCorrMap:
 		calculates the gradient of the likelihood function at a given point.
 		"""
 
+		gradient_clip = 1
 		lr = 0.01
 
 		for i in range(100):
-			gradient = self.calculate_gradient(x, y)
-			print(gradient)
-			x += gradient[0] * lr
-			y += gradient[1] * lr
+			fx, fy = self.calculate_gradient(x, y)
+			fx = np.clip(fx, -gradient_clip, gradient_clip)
+			fy = np.clip(fy, -gradient_clip, gradient_clip)
+			x += fx * lr
+			y += fy * lr
 
 		return x, y
 
