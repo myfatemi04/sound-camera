@@ -1,0 +1,90 @@
+import pyaudio
+import numpy as np
+import socket
+import threading
+import wave
+ 
+RESPEAKER_RATE = 16000
+RESPEAKER_CHANNELS = 8 
+RESPEAKER_WIDTH = 2
+# run getDeviceInfo.py to get index
+RESPEAKER_INDEX = 2  # refer to input device id
+CHUNK = 1024
+RECORD_SECONDS = 120
+WAVE_OUTPUT_FILENAME = "output.wav"
+
+running = True
+frames = []
+
+def socket_send_thread(s):
+    i = 0
+    total_bytes = 0
+    while running:
+        if i < len(frames):
+            s.sendall(frames[i])
+            total_bytes += len(frames[i])
+            print("Sent", len(frames), "chunks;", total_bytes, "bytes")
+            i += 1
+    
+
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    port = 12346
+    
+    print("Listening on ::" + str(port))
+    s.bind(('', port))
+    s.listen(5)
+    
+    conn, addr = s.accept()
+    print("Received connection from", addr)
+    
+    t = threading.Thread(target=socket_send_thread, args=(conn,))
+    t.start()
+    
+    p = pyaudio.PyAudio()
+ 
+    stream = p.open(
+            rate=RESPEAKER_RATE,
+            format=p.get_format_from_width(RESPEAKER_WIDTH),
+            channels=RESPEAKER_CHANNELS,
+            input=True,
+            input_device_index=RESPEAKER_INDEX,)
+    
+    print("* recording")
+    
+    total_bytes = 0
+    
+    for i in range(0, int(RESPEAKER_RATE / CHUNK * RECORD_SECONDS)):
+        data = stream.read(CHUNK)
+        frames.append(data)
+        
+        total_bytes += len(data)
+        
+        print("Read", len(frames), "chunks;", total_bytes, "bytes")
+        
+        # Explanation: p.get_format_from_width(RESPEAKER_WIDTH) == 8 == pyaudio.paInt16
+        # buffer = np.frombuffer(data, dtype=np.int16).reshape((8, CHUNK))
+        
+        # scale from -1 to 1
+        # int16 is from -32768 to 32767
+        # buffer = buffer / 32768
+
+    running = False
+    t.join()
+    
+    s.close()
+    conn.close()
+    
+    print("* done recording")
+
+stream.stop_stream()
+stream.close()
+p.terminate()
+
+exit()
+
+wf = wave.open(WAVE_OUTPUT_FILENAME, 'wb')
+wf.setnchannels(RESPEAKER_CHANNELS)
+wf.setsampwidth(p.get_sample_size(p.get_format_from_width(RESPEAKER_WIDTH)))
+wf.setframerate(RESPEAKER_RATE)
+wf.writeframes(b''.join(frames))
+wf.close()
