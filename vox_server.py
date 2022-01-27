@@ -3,12 +3,23 @@ import numpy as np
 import socket
 import threading
 import wave
- 
+import sys
+
+port = 12345
+if len(sys.argv) > 1:
+    try:
+        port = int(sys.argv[1])
+    except:
+        print("Usage: python3 vox_server.py [port]")
+        print(" - port: the port for the server to listen on (default 12345)")
+        exit()
+
 RESPEAKER_RATE = 16000
 RESPEAKER_CHANNELS = 8 
 RESPEAKER_WIDTH = 2
 # run getDeviceInfo.py to get index
-RESPEAKER_INDEX = 2  # refer to input device id
+# refer to input device id
+RESPEAKER_INDEX = 1
 CHUNK = 1024
 RECORD_SECONDS = 120
 WAVE_OUTPUT_FILENAME = "output.wav"
@@ -25,7 +36,6 @@ def socket_send_thread(s):
             total_bytes += len(frames[i])
             print("Sent", len(frames), "chunks;", total_bytes, "bytes")
             i += 1
-    
 
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
     port = 12346
