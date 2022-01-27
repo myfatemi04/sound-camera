@@ -2,16 +2,18 @@
 
 import numpy as np
 import socket
+import sys
 from scipy.io import wavfile
 
-MODE = 'client' # or 'server'
+# MODE = 'client' | 'server'
+# host = '' (default) | ip address of pi
+# port = 12345 (default)
+MODE, host, port = sys.argv[1:]
 
-host = None
-port = 12345
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	channel = None
 	if MODE == 'server':
-		s.bind(('', port))
+		s.bind((host, port))
 		print("Listening on ::" + str(port))
 		s.listen(5)
 
