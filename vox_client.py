@@ -9,6 +9,7 @@ from scipy.io import wavfile
 # host = '' (default) | ip address of pi
 # port = 12345 (default)
 MODE, host, port = sys.argv[1:]
+port = int(port)
 
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	channel = None
@@ -21,8 +22,15 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 		channel = client_conn
 		print("Got connection from", addr)
 	else:
-		print(f"Connecting to {host}:{port} ...")
-		s.connect((host, port))
+		print(f"Connecting to {host}:{port} (timeout 5s)")
+		s.settimeout(5)
+		try:
+			s.connect((host, port))
+		except socket.timeout:
+			print("Timed out")
+			exit()
+			
+		s.settimeout(None)
 
 		channel = s
 		print("Connected")
@@ -33,17 +41,19 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	channel_count = 8
 	frame_width = 2
 	chunk_byte_count = frame_width * chunk_frames * channel_count
-
-	print("Chunk byte count:", chunk_byte_count)
 	
 	duration = 5
 
 	intermed_chunk = b''
 	total_bytes = 0
+	
+	print("Chunk byte count:", chunk_byte_count)
+	print("Duration:", duration)
 
 	while True:
 		data = channel.recv(chunk_byte_count)
 		if not data:
+			print("Connection was closed")
 			break
 
 		intermed_chunk += data
@@ -59,6 +69,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 			print(f"Received {len(chunks)} chunks")
 			
 		if (len(chunks) * chunk_frames) > (duration * framerate):
+			print("Reached duration")
 			break
 		
 	client_conn.close()
