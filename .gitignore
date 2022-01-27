@@ -6,3 +6,4 @@ __pycache__
 av163_annotated
 odaslive
 out.json
+*.raw
