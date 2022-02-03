@@ -51,6 +51,17 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
     t.start()
     
     p = pyaudio.PyAudio()
+    
+    info = p.get_host_api_info_by_index(0)
+    numdevices = info.get('deviceCount')
+     
+    for i in range(0, numdevices):
+        dev = p.get_device_info_by_host_api_device_index(0, i)
+        if dev.get('maxInputChannels') > 0:
+            if 'seeed' in dev.get('name'):
+                print("Located seeed device index:", i)
+                RESPEAKER_INDEX = i
+                break
  
     stream = p.open(
             rate=RESPEAKER_RATE,
