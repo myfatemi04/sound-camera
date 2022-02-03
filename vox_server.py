@@ -74,20 +74,23 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
     
     total_bytes = 0
     
-    for i in range(0, int(RESPEAKER_RATE / CHUNK * RECORD_SECONDS)):
-        data = stream.read(CHUNK)
-        frames.append(data)
-        
-        total_bytes += len(data)
-        
-        print("Read", len(frames), "chunks;", total_bytes, "bytes")
-        
-        # Explanation: p.get_format_from_width(RESPEAKER_WIDTH) == 8 == pyaudio.paInt16
-        # buffer = np.frombuffer(data, dtype=np.int16).reshape((8, CHUNK))
-        
-        # scale from -1 to 1
-        # int16 is from -32768 to 32767
-        # buffer = buffer / 32768
+    try:
+        while True:
+            data = stream.read(CHUNK)
+            frames.append(data)
+            
+            total_bytes += len(data)
+            
+            print("Read", len(frames), "chunks;", total_bytes, "bytes")
+            
+            # Explanation: p.get_format_from_width(RESPEAKER_WIDTH) == 8 == pyaudio.paInt16
+            # buffer = np.frombuffer(data, dtype=np.int16).reshape((8, CHUNK))
+            
+            # scale from -1 to 1
+            # int16 is from -32768 to 32767
+            # buffer = buffer / 32768
+    except KeyboardInterrupt:
+        print("Interrupted; stopping.")
 
     running = False
     t.join()
