@@ -18,10 +18,10 @@ channel_count = 8
 frame_width = 2
 chunk_byte_count = frame_width * frames_per_chunk * channel_count
 
-duration = 30
-
 intermed_chunk = b''
 total_bytes = 0
+
+duration = 10
 
 recording = False
 
@@ -33,11 +33,13 @@ def stream_to_odas(odas_host, odas_port):
 		# Listen
 		s.bind((odas_host, odas_port))
 		s.listen(5)
-		print("Listening for ODAS on ::15000")
+		s.settimeout(60)
+		print("Listening for ODAS on ::15000 with a timeout of 60s")
 
 		# Get a connection
 		conn, addr = s.accept()
 		print("Received ODAS connection from", addr)
+		s.settimeout(0)
 
 		# Send chunks
 		i = len(chunks)
@@ -64,7 +66,7 @@ def stream_from_pi():
 		# Receive chunks
 		recording = True
 		stream_to_odas_thread = threading.Thread(target=stream_to_odas, args=('172.24.48.1', 15000), daemon=False)
-		stream_to_odas_thread.start()
+		# stream_to_odas_thread.start()
 
 		try:
 			while True:
@@ -81,8 +83,6 @@ def stream_from_pi():
 					intermed_chunk = intermed_chunk[chunk_byte_count:]
 					chunks.append(chunk)
 					
-					# print(f"Received {len(chunks)} chunks ({total_bytes} bytes)", end='\r', flush=True)
-					
 				if (len(chunks) * frames_per_chunk) > (duration * framerate):
 					# print("\nReached duration")
 					break
@@ -91,8 +91,25 @@ def stream_from_pi():
 			pass
 
 		recording = False
-		stream_to_odas_thread.join()
+		# stream_to_odas_thread.join()
 	
 	s.close()
+
+	import noisereduce
+
+	# Now, time to noisereduce the Pi data
+	all_pi = b''.join(chunks)
+	all_pi = np.frombuffer(all_pi, dtype=np.int16)
+	all_pi: np.ndarray = all_pi.reshape((len(all_pi) // channel_count, channel_count))
+	filtered_all_pi = np.zeros_like(all_pi)
+	for ch in range(channel_count):
+		channel_data = all_pi[:, ch]
+		reduced_channel = noisereduce.reduce_noise(channel_data, framerate)
+		filtered_all_pi[:, ch] = reduced_channel
+
+	import scipy.io.wavfile as wf
+
+	wf.write('pi.wav', framerate, all_pi)
+	wf.write('pi_reduced.wav', framerate, filtered_all_pi)
 
 stream_from_pi()
