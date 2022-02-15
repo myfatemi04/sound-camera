@@ -1,8 +1,6 @@
 import pyaudio
-import numpy as np
 import socket
 import threading
-import wave
 import sys
 
 RESPEAKER_RATE = 16000
@@ -27,7 +25,7 @@ class SoundStreamer:
     def loop(self):
         global running
 
-        i = 0
+        i = len(self.buffer.frames)
         total_bytes = 0
         while running:
             if i < len(self.buffer.frames):
@@ -142,9 +140,3 @@ if __name__ == "__main__":
     server.thread.start()
     server.thread.join()
 
-# wf = wave.open(WAVE_OUTPUT_FILENAME, 'wb')
-# wf.setnchannels(RESPEAKER_CHANNELS)
-# wf.setsampwidth(p.get_sample_size(p.get_format_from_width(RESPEAKER_WIDTH)))
-# wf.setframerate(RESPEAKER_RATE)
-# wf.writeframes(b''.join(buffer))
-# wf.close()
