@@ -1,0 +1,33 @@
+<!--
+Ignore the following, just create a new Conda environment.
+
+You might need to install LLVM 11 instead of LLVM 13. To do this, run:
+
+`brew install llvm@11`
+
+Then, before running `conda activate py38` and `pip install noisereduce`, run `export LLVM_CONFIG=/opt/homebrew/opt/llvm@11/bin/llvm-config`
+-->
+
+Create a Conda environment and run:
+
+conda install -c conda python=3.8
+conda install -c numba numba
+conda install scipy
+pip install noisereduce
+conda install portaudio
+pip install pyaudio
+conda install libsndfile
+
+Then, some problems happen with symbolic links.
+
+```
+cd ~/miniconda3/envs/sonar/lib
+rm libcblas.3.dylib
+ln libcblas.dylib libcblas.3.dylib
+
+rm liblapack.3.dylib
+ln liblapack.dylib liblapack.3.dylib
+
+rm libblas.3.dylib
+ln libblas.dylib libblas.3.dylib
+```
