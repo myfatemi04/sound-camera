@@ -62,11 +62,36 @@ for x in range(start, start + nchunks):
 # stream.close()
 p.terminate()
 
-f, t, spec = scipy.signal.spectrogram(all_frames[300000:], 1, nperseg=sample_rate // 10, mode='complex')
+f, t, spec = scipy.signal.spectrogram(all_frames[300000:], sample_rate, nperseg=sample_rate // 10, noverlap=1024, mode='complex')
 spec = np.abs(spec)
 
 # spec = np.concatenate(all_spec, axis=1)
 
+# Once we have the spectrogram, we can shift it around and see which parts have the most overlap
+
+all_match_levels = []
+
+shifted_spec = np.concatenate((np.zeros((len(f), 100)), spec), axis=1)
+
+part = spec[:, 500:1500]
+for i in range(-500, 500):
+  compared_part = spec[:, 500 + i:500 + i + 1000]
+  multiplied = np.minimum(part, compared_part)
+  # axis 0 goes along time axis
+  matches_at_each_frequency = np.sqrt(np.sum(multiplied, axis=1))
+  all_match_levels.append([matches_at_each_frequency])
+
+# spectrum showing correlation at each frequency level at each time step
+match_spectra = np.concatenate(all_match_levels)
+match_levels = np.sum(match_spectra, axis=1)
+
 import matplotlib.pyplot as plt
+# plt.plot(range(len(match_levels)), match_levels)
+# plt.imshow(np.transpose(match_spectra))
+# plt.yticks(np.arange(0, len(f), len(f) // 5), f[::len(f) // 5])
+# plt.xticks(np.arange(0, 1000, 1000 // 5), np.arange(-1000, 0, 1000 // 5))
+plt.ylabel("Frequency (arb. units)")
+plt.xlabel("Time (# samples)")
 plt.imshow(spec[::-1, :] ** 0.5)
 plt.show()
+
