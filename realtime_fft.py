@@ -28,6 +28,22 @@ class BufferedSpectrogram:
       else:
         return f, t, spec
 
+def get_padded_subsection(signal: np.ndarray, start: int, end: int) -> np.ndarray:
+  """
+  Returns a designated section of the signal, zero-padded wherever needed. (If start is negative, then the first -start indices will be zero-padded)
+  """
+  
+  subsection = np.zeros(((end - start) + 1, *signal.shape[1:]))
+
+  first_valid_index_offset = 0 if start >= 0 else -start
+  first_valid_index = max(0, start)
+  last_valid_index_offset = len(subsection) - max(0, end - len(signal) + 1)
+  last_valid_index = min(len(signal), end + 1)
+
+  subsection[first_valid_index_offset:last_valid_index_offset] = signal[first_valid_index:last_valid_index]
+  
+  return subsection
+
 import pyaudio
 
 mic_index = -1
