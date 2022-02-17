@@ -1,3 +1,4 @@
+from typing import Union
 import numpy as np
 import scipy.signal
 
@@ -28,17 +29,17 @@ class BufferedSpectrogram:
       else:
         return f, t, spec
 
-def get_padded_subsection(signal: np.ndarray, start: int, end: int) -> np.ndarray:
+def get_padded_subsection(signal: np.ndarray, start: int, end: int, subsection: Union[np.ndarray, None] = None) -> np.ndarray:
   """
   Returns a designated section of the signal, zero-padded wherever needed. (If start is negative, then the first -start indices will be zero-padded)
   """
   
-  subsection = np.zeros(((end - start) + 1, *signal.shape[1:]))
+  subsection = np.zeros((end - start, *signal.shape[1:])) if (subsection is None) else subsection
 
   first_valid_index_offset = 0 if start >= 0 else -start
   first_valid_index = max(0, start)
-  last_valid_index_offset = len(subsection) - max(0, end - len(signal) + 1)
-  last_valid_index = min(len(signal), end + 1)
+  last_valid_index_offset = len(subsection) - max(0, end - len(signal))
+  last_valid_index = min(len(signal), end)
 
   subsection[first_valid_index_offset:last_valid_index_offset] = signal[first_valid_index:last_valid_index]
   
@@ -79,7 +80,7 @@ for x in range(start, start + nchunks):
 p.terminate()
 
 f, t, spec = scipy.signal.spectrogram(all_frames[300000:], sample_rate, nperseg=sample_rate // 10, noverlap=1024, mode='complex')
-spec = np.abs(spec)
+spec = np.abs(spec).T
 
 # spec = np.concatenate(all_spec, axis=1)
 
@@ -87,14 +88,16 @@ spec = np.abs(spec)
 
 all_match_levels = []
 
-shifted_spec = np.concatenate((np.zeros((len(f), 100)), spec), axis=1)
+shifted_spec = np.concatenate((np.zeros((100, len(f))), spec))
 
-part = spec[:, 500:1500]
+part = spec[1000:2000]
+subsection = np.zeros_like(part)
+
 for i in range(-500, 500):
-  compared_part = spec[:, 500 + i:500 + i + 1000]
-  multiplied = np.minimum(part, compared_part)
+  subsection = get_padded_subsection(spec, 1000 + i, 1000 + i + part.shape[0], subsection)
+  multiplied = np.minimum(part, subsection)
   # axis 0 goes along time axis
-  matches_at_each_frequency = np.sqrt(np.sum(multiplied, axis=1))
+  matches_at_each_frequency = np.sqrt(np.sum(multiplied, axis=0))
   all_match_levels.append([matches_at_each_frequency])
 
 # spectrum showing correlation at each frequency level at each time step
@@ -102,12 +105,12 @@ match_spectra = np.concatenate(all_match_levels)
 match_levels = np.sum(match_spectra, axis=1)
 
 import matplotlib.pyplot as plt
-# plt.plot(range(len(match_levels)), match_levels)
-# plt.imshow(np.transpose(match_spectra))
-# plt.yticks(np.arange(0, len(f), len(f) // 5), f[::len(f) // 5])
-# plt.xticks(np.arange(0, 1000, 1000 // 5), np.arange(-1000, 0, 1000 // 5))
-plt.ylabel("Frequency (arb. units)")
-plt.xlabel("Time (# samples)")
-plt.imshow(spec[::-1, :] ** 0.5)
+plt.plot(range(len(match_levels)), match_levels)
+plt.imshow(match_spectra)
+plt.xticks(np.arange(0, len(f), len(f) // 5), f[::len(f) // 5])
+plt.yticks(np.arange(0, 1000, 1000 // 5), np.arange(-1000, 0, 1000 // 5))
+# plt.ylabel("Frequency (arb. units)")
+# plt.xlabel("Time (# samples)")
+# plt.imshow(spec[::-1, :] ** 0.5)
 plt.show()
 
