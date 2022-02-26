@@ -21,46 +21,24 @@ def sigmoid(x):
     return -1 + 2/(1 + np.exp(-x))
 
 
-def get_most_likely_delay(signal_1_fft, signal_2_fft, frequencies):
+def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies):
     """
     Finds the most likely delay that signal 2 would be compared to signal 1.
     """
-    # eps = 1e-7
-    # phases_1 = signal_1_fft / (eps + np.abs(signal_1_fft))
-    # phases_2 = signal_2_fft / (eps + np.abs(signal_2_fft))
+
     min_delay = -0.00500
     max_delay = 0.00500
     delay_step = 0.00001
-
-    for freq_index in range(len(frequencies)):
-        if frequencies[freq_index] == 440:
-            break
-
-    # print(complex_dot(signal_2_fft[440], signal_1_fft[440] *
-    #       get_phase_shifters(np.array([440]), 0.0005)[0]))
-
-    # print(complex_dot(signal_2_fft[440], signal_1_fft[440] *
-    #       get_phase_shifters(np.array([440]), 0.005)[0]))
-
-    # print(np.abs((signal_2_fft[440], signal_1_fft[440])))
 
     best_dot = None
     best_delay = None
     for i in range(int((max_delay - min_delay) / delay_step)):
         delay = min_delay + delay_step * i
-        # Fast forward signal 1 by a certain amount
-        # shifted_phases_1 = phases_1 * get_phase_shifters(frequencies, delay)
-        # dot = np.sum(shifted_phases_1.real * phases_2.real) + \
-        #     np.sum(shifted_phases_1.imag * phases_2.imag)
+
         shifted_1 = signal_1_fft * \
-            get_phase_shifters(frequencies, delay)  # / \
-        # (1e-7 + np.abs(signal_1_fft))
+            get_phase_shifters(frequencies, delay)
 
         dot = np.sum(complex_dot(shifted_1, signal_2_fft))
-
-        if np.abs(delay - 0.02) < 1e-7:
-            # print(f"{dot:.5f} {delay:.5f} vs. {best_dot:.5f} {best_delay:.5f}")
-            pass
 
         if best_delay is None:
             best_dot = dot
@@ -69,33 +47,71 @@ def get_most_likely_delay(signal_1_fft, signal_2_fft, frequencies):
         if dot > best_dot:
             best_dot = dot
             best_delay = delay
-            # print(f"{dot:.5f} at {delay:.5f}")
 
     return best_delay
 
 
-times = np.linspace(0, 1, 16000)
+def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
+    max_delay = len(signal_1) / sample_rate
 
-delay = 0.0035
+    signal_1_pad = np.zeros((len(signal_1) * 3))
+    start = len(signal_1)
+    end = len(signal_1) * 2
+    signal_1_pad[start:end] = signal_1
 
-print(f"True delay: {delay:.5f}")
+    max_xcorr = None
+    max_xcorr_shift = None
+    for shift in range(-len(signal_1) + 1, len(signal_1)):
+        xcorr = np.sum(signal_2 * signal_1_pad[start+shift:end+shift])
 
-# signal_0 = np.sin(2 * np.pi * 440 * times)
-# signal_1 = np.sin(2 * np.pi * 440 * (times + delay))
-sr, signal_raw = wavfile.read('./bruno_mars.wav')
-signal_raw = signal_raw[:, 0]
-chunk_size = 1024
-# signal 0 is delayed by 441/44100
-start = sr * 11
-signal_0 = signal_raw[start:start + chunk_size]
-signal_1 = signal_raw[start + int(delay * 44100)
-                                  :start + int(delay * 44100) + chunk_size]
+        if max_xcorr_shift is None:
+            max_xcorr_shift = shift
+            max_xcorr = xcorr
 
-signal_0_fft = np.fft.fft(signal_0)
-signal_1_fft = np.fft.fft(signal_1)
+        if xcorr > max_xcorr:
+            max_xcorr = xcorr
+            max_xcorr_shift = shift
 
-freq = np.fft.fftfreq(len(signal_0), 1/sr)
+    return max_xcorr_shift / sample_rate
 
-best_delay = get_most_likely_delay(signal_0_fft, signal_1_fft, freq)
 
-print(f"Best delay: {best_delay:.5f}")
+def test_delay(delay, chunk_size=4096, method='xcorr'):
+    # print(f"True delay: {delay:.5f}")
+
+    sr, signal_raw = wavfile.read('./bruno_mars.wav')
+    signal_raw = signal_raw[:, 0]
+    start = sr * 11
+    signal_0 = signal_raw[start:start + chunk_size]
+    signal_1 = signal_raw[start +
+                          int(delay * sr):start + int(delay * sr) + chunk_size]
+
+    if method == 'xcorr':
+        return get_most_likely_delay_from_xcorr(signal_0, signal_1, sr)
+    elif method == 'fft':
+        signal_0_fft = np.fft.fft(signal_0)
+        signal_1_fft = np.fft.fft(signal_1)
+
+        freq = np.fft.fftfreq(len(signal_0), 1/sr)
+
+        best_delay = get_most_likely_delay_from_ffts(
+            signal_0_fft, signal_1_fft, freq)
+
+        return best_delay
+
+
+np.random.seed(0)
+
+errs = []
+max_delay = 0.005
+for delay in (np.random.randn(100) * max_delay):
+    pred = test_delay(delay, chunk_size=10240)
+    err = np.abs(pred - delay)
+    errs.append(err)
+    print(pred, delay)
+
+errs = np.array(errs) / max_delay
+mean = np.mean(errs)
+std = np.std(errs)
+
+print(f"{mean:.3f} ~ error")
+print(f"{mean - 2*std:.3f} < error < {mean + 2*std:.3f}")
