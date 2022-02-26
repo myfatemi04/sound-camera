@@ -28,7 +28,7 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
     """
 
     min_delay = -max_delay
-    delay_step = 0.00001
+    delay_step = max_delay / 1000
 
     best_dot = None
     best_delay = None
@@ -73,12 +73,7 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
     return max_xcorr_shift / sample_rate
 
 
-def test_delay(delay, signal_raw, sr, max_delay, chunk_size=4096, method='xcorr'):
-    start = sr * 11
-    signal_0 = signal_raw[start:start + chunk_size]
-    signal_1 = signal_raw[start +
-                          int(delay * sr):start + int(delay * sr) + chunk_size]
-
+def test_delay(signal_0, signal_1, sr, max_delay, method='xcorr'):
     if method == 'xcorr':
         return get_most_likely_delay_from_xcorr(signal_0, signal_1, sr)
     elif method == 'fft':
@@ -97,13 +92,24 @@ np.random.seed(0)
 
 
 def test_params(chunk_size, method, it, max_delay):
-    sr, signal_raw = wavfile.read('./bruno_mars.wav')
-    signal_raw = signal_raw[:, 0]
+    # sr, signal_raw = wavfile.read('./bruno_mars.wav')
+    # signal_raw = signal_raw[:, 0]
+
+    sr, signal_raw = wavfile.read('./birdcar.wav')
+    signal_0 = signal_raw[:chunk_size, 0]
+    signal_1 = signal_raw[:chunk_size, 1]
+    pred = test_delay(signal_0, signal_1, sr, max_delay, method)
+
+    return 0
 
     # it = number of iterations
     errs = []
     for delay in (np.random.randn(it) * max_delay):
-        pred = test_delay(delay, signal_raw, sr, max_delay,
+        start = sr * 11
+        signal_0 = signal_raw[start:start + chunk_size]
+        signal_1 = signal_raw[start +
+                              int(delay * sr):start + int(delay * sr) + chunk_size]
+        pred = test_delay(signal_0, signal_1, sr, max_delay,
                           chunk_size=chunk_size, method=method)
         err = np.abs(pred - delay)
         errs.append(err)
@@ -119,8 +125,8 @@ def test_params(chunk_size, method, it, max_delay):
 print('method\tchunk_size\tmean\ttime per second of audio')
 for method in ['xcorr', 'fft']:
     for chunk_size in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]:
-        iterations = 100
-        max_delay = 0.001  # (chunk_size / 44100) * 0.5
+        iterations = 1
+        max_delay = 0.005  # (chunk_size / 44100) * 0.5
         start = time.time()
         mean = test_params(chunk_size, method, iterations, max_delay)
         end = time.time()
