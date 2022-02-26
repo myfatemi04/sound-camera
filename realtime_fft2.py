@@ -1,3 +1,4 @@
+import time
 from scipy.io import wavfile
 import numpy as np
 
@@ -21,13 +22,12 @@ def sigmoid(x):
     return -1 + 2/(1 + np.exp(-x))
 
 
-def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies):
+def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max_delay):
     """
     Finds the most likely delay that signal 2 would be compared to signal 1.
     """
 
-    min_delay = -0.00500
-    max_delay = 0.00500
+    min_delay = -max_delay
     delay_step = 0.00001
 
     best_dot = None
@@ -52,8 +52,6 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies):
 
 
 def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
-    max_delay = len(signal_1) / sample_rate
-
     signal_1_pad = np.zeros((len(signal_1) * 3))
     start = len(signal_1)
     end = len(signal_1) * 2
@@ -75,11 +73,7 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
     return max_xcorr_shift / sample_rate
 
 
-def test_delay(delay, chunk_size=4096, method='xcorr'):
-    # print(f"True delay: {delay:.5f}")
-
-    sr, signal_raw = wavfile.read('./bruno_mars.wav')
-    signal_raw = signal_raw[:, 0]
+def test_delay(delay, signal_raw, sr, max_delay, chunk_size=4096, method='xcorr'):
     start = sr * 11
     signal_0 = signal_raw[start:start + chunk_size]
     signal_1 = signal_raw[start +
@@ -94,24 +88,42 @@ def test_delay(delay, chunk_size=4096, method='xcorr'):
         freq = np.fft.fftfreq(len(signal_0), 1/sr)
 
         best_delay = get_most_likely_delay_from_ffts(
-            signal_0_fft, signal_1_fft, freq)
+            signal_0_fft, signal_1_fft, freq, max_delay)
 
         return best_delay
 
 
 np.random.seed(0)
 
-errs = []
-max_delay = 0.005
-for delay in (np.random.randn(100) * max_delay):
-    pred = test_delay(delay, chunk_size=10240)
-    err = np.abs(pred - delay)
-    errs.append(err)
-    print(pred, delay)
 
-errs = np.array(errs) / max_delay
-mean = np.mean(errs)
-std = np.std(errs)
+def test_params(chunk_size, method, it, max_delay):
+    sr, signal_raw = wavfile.read('./bruno_mars.wav')
+    signal_raw = signal_raw[:, 0]
 
-print(f"{mean:.3f} ~ error")
-print(f"{mean - 2*std:.3f} < error < {mean + 2*std:.3f}")
+    # it = number of iterations
+    errs = []
+    for delay in (np.random.randn(it) * max_delay):
+        pred = test_delay(delay, signal_raw, sr, max_delay,
+                          chunk_size=chunk_size, method=method)
+        err = np.abs(pred - delay)
+        errs.append(err)
+
+    errs = np.array(errs) / max_delay
+    mean = np.mean(errs)
+    std = np.std(errs)
+    lower_95 = mean - 2 * std
+    upper_95 = mean + 2 * std
+    return mean
+
+
+print('method\tchunk_size\tmean\ttime per second of audio')
+for method in ['xcorr', 'fft']:
+    for chunk_size in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]:
+        iterations = 100
+        max_delay = 0.001  # (chunk_size / 44100) * 0.5
+        start = time.time()
+        mean = test_params(chunk_size, method, iterations, max_delay)
+        end = time.time()
+        total_seconds_of_audio = chunk_size * iterations / 44100
+        print(
+            f"{method}\t{chunk_size}\t{mean:.3f}\t{(end - start)/total_seconds_of_audio:.3f}")
