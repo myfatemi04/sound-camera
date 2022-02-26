@@ -28,9 +28,9 @@ def get_most_likely_delay(signal_1_fft, signal_2_fft, frequencies):
     # eps = 1e-7
     # phases_1 = signal_1_fft / (eps + np.abs(signal_1_fft))
     # phases_2 = signal_2_fft / (eps + np.abs(signal_2_fft))
-    min_delay = -0.0500
-    max_delay = 0.0500
-    delay_step = 0.00005
+    min_delay = -0.00500
+    max_delay = 0.00500
+    delay_step = 0.00001
 
     for freq_index in range(len(frequencies)):
         if frequencies[freq_index] == 440:
@@ -76,7 +76,7 @@ def get_most_likely_delay(signal_1_fft, signal_2_fft, frequencies):
 
 times = np.linspace(0, 1, 16000)
 
-delay = 0.044
+delay = 0.0035
 
 print(f"True delay: {delay:.5f}")
 
@@ -84,11 +84,12 @@ print(f"True delay: {delay:.5f}")
 # signal_1 = np.sin(2 * np.pi * 440 * (times + delay))
 sr, signal_raw = wavfile.read('./bruno_mars.wav')
 signal_raw = signal_raw[:, 0]
-chunk_size = 44100
+chunk_size = 1024
 # signal 0 is delayed by 441/44100
-start = sr * 10
+start = sr * 11
 signal_0 = signal_raw[start:start + chunk_size]
-signal_1 = signal_raw[start + int(delay * 44100):start + int(delay * 44100) + chunk_size]
+signal_1 = signal_raw[start + int(delay * 44100)
+                                  :start + int(delay * 44100) + chunk_size]
 
 signal_0_fft = np.fft.fft(signal_0)
 signal_1_fft = np.fft.fft(signal_1)
