@@ -15,6 +15,8 @@ def generate_signal(segments: Dict[str, pydub.AudioSegment], delays: Dict[str, L
     """
     total_frames = 0
     for segment_name in segments.keys():
+        if segment_name not in delays:
+            continue
         start_time = max((max(delay)
                          for delay in delays[segment_name]), default=0)
         length = segments[segment_name].duration_seconds
@@ -29,8 +31,10 @@ def generate_signal(segments: Dict[str, pydub.AudioSegment], delays: Dict[str, L
         blank, sample_width=2, channels=1, frame_rate=frame_rate)
 
     for segment_name, segment in segments.items():
-        segment_delays = delays[segment_name]
-        for segment_delay in segment_delays:
+        if segment_name not in delays.keys():
+            continue
+
+        for segment_delay in delays[segment_name]:
             # delays are enumerated by ms
             channel_0 = channel_0.overlay(segment, segment_delay[0] * 1000)
             channel_1 = channel_1.overlay(segment, segment_delay[1] * 1000)
@@ -55,8 +59,8 @@ segments = {
 }
 
 delays = {
-    'car': [(1.0, 1.0005)],
-    'bird': []  # [(2.0, 2.0)]
+    'car': [(1.1, 1.1003)],
+    'bird': [(1.0006, 1.0000)]  # , (1.1200, 1.1203)]
 }
 
 sr = 44100
