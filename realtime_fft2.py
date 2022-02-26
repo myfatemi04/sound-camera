@@ -1,3 +1,4 @@
+import matplotlib.pyplot as plt
 import time
 from scipy.io import wavfile
 import numpy as np
@@ -30,6 +31,9 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
     min_delay = -max_delay
     delay_step = max_delay / 1000
 
+    dots = []
+    delays = []
+
     best_dot = None
     best_delay = None
     for i in range(int((max_delay - min_delay) / delay_step)):
@@ -40,6 +44,9 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
 
         dot = np.sum(complex_dot(shifted_1, signal_2_fft))
 
+        dots.append(dot)
+        delays.append(delay)
+
         if best_delay is None:
             best_dot = dot
             best_delay = delay
@@ -47,6 +54,11 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
         if dot > best_dot:
             best_dot = dot
             best_delay = delay
+
+    plt.plot(delays, dots)
+    plt.xlabel("Shift between signals (s)")
+    plt.ylabel("Alignment of phases of FFT")
+    plt.show()
 
     return best_delay
 
@@ -57,10 +69,14 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
     end = len(signal_1) * 2
     signal_1_pad[start:end] = signal_1
 
+    xcorrs = []
+    shifts = []
     max_xcorr = None
     max_xcorr_shift = None
     for shift in range(-len(signal_1) + 1, len(signal_1)):
         xcorr = np.sum(signal_2 * signal_1_pad[start+shift:end+shift])
+        xcorrs.append(xcorr)
+        shifts.append(shift)
 
         if max_xcorr_shift is None:
             max_xcorr_shift = shift
@@ -69,6 +85,11 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
         if xcorr > max_xcorr:
             max_xcorr = xcorr
             max_xcorr_shift = shift
+
+    plt.plot(shifts, xcorrs)
+    plt.xlabel("Shift between signals (s)")
+    plt.ylabel("Cross correlation")
+    plt.show()
 
     return max_xcorr_shift / sample_rate
 
@@ -95,10 +116,10 @@ def test_params(chunk_size, method, it, max_delay):
     # sr, signal_raw = wavfile.read('./bruno_mars.wav')
     # signal_raw = signal_raw[:, 0]
 
-    sr, signal_raw = wavfile.read('./birdcar.wav')
-    signal_0 = signal_raw[:chunk_size, 0]
-    signal_1 = signal_raw[:chunk_size, 1]
-    pred = test_delay(signal_0, signal_1, sr, max_delay, method)
+    sr, signal_raw = wavfile.read('./simulated_data/car.wav')
+    signal = signal_raw[sr:sr+chunk_size]
+    pred = test_delay(signal[:, 0], signal[:, 1], sr, max_delay, method)
+    print(pred)
 
     return 0
 
