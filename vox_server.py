@@ -5,7 +5,7 @@ import threading
 import wave
 import sys
 
-port = 12345
+port = 12346
 if len(sys.argv) > 1:
     try:
         port = int(sys.argv[1])
@@ -38,8 +38,6 @@ def socket_send_thread(s):
             i += 1
 
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-    port = 12346
-    
     print("Listening on ::" + str(port))
     s.bind(('', port))
     s.listen(5)
