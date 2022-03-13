@@ -1,7 +1,7 @@
 import pyaudio
 import socket
 import threading
-import traceback
+# import traceback
 import sys
 
 port = 12346
@@ -24,7 +24,6 @@ RECORD_SECONDS = 120
 WAVE_OUTPUT_FILENAME = "output.wav"
 
 connections = []
-send_buffer = []
 
 running = True
 
@@ -68,6 +67,7 @@ print("Recording.")
 
 total_bytes = 0
 total_chunks = 0
+# send_buffers = {}
 
 try:
     while True:
@@ -83,11 +83,21 @@ try:
             conn: socket.socket
             conn.setblocking(False)
             try:
+                # if addr in send_buffers:
+                #     for datum in send_buffers[addr]:
+                #         conn.sendall(datum)
+
                 conn.sendall(data)
             except Exception as e:
                 print("Socket Exception:", e)
-                print(repr(e))
-                traceback.print_exc()
+                # errno 11 ("Resource temporarily unavailable") means that the send buffer is full
+                # we'll just ignore that chunk for now
+                if e.args[0] == 11:
+                    continue
+                #     if addr not in send_buffers:
+                #         send_buffers[addr] = []
+                    
+                #     send_buffers[addr].append(data)
                 
                 disconnected_addrs.add(addr)
 
