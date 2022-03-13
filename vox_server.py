@@ -1,7 +1,7 @@
 import pyaudio
 import socket
 import threading
-import wave
+import traceback
 import sys
 
 port = 12346
@@ -24,6 +24,7 @@ RECORD_SECONDS = 120
 WAVE_OUTPUT_FILENAME = "output.wav"
 
 connections = []
+send_buffer = []
 
 running = True
 
@@ -85,6 +86,9 @@ try:
                 conn.sendall(data)
             except Exception as e:
                 print("Socket Exception:", e)
+                print(repr(e))
+                traceback.print_exc()
+                
                 disconnected_addrs.add(addr)
 
         if len(disconnected_addrs) > 0:
