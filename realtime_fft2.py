@@ -29,7 +29,7 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
     """
 
     min_delay = -max_delay
-    delay_step = max_delay / 1000
+    delay_step = max_delay / 10000
 
     dots = []
     delays = []
@@ -55,10 +55,12 @@ def get_most_likely_delay_from_ffts(signal_1_fft, signal_2_fft, frequencies, max
             best_dot = dot
             best_delay = delay
 
-    plt.plot(delays, dots)
-    plt.xlabel("Shift between signals (s)")
-    plt.ylabel("Alignment of phases of FFT")
-    plt.show()
+    plot = False
+    if plot:
+        plt.plot(delays, dots)
+        plt.xlabel("Shift between signals (s)")
+        plt.ylabel("Alignment of phases of FFT")
+        plt.show()
 
     return best_delay
 
@@ -78,6 +80,12 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
         xcorrs.append(xcorr)
         shifts.append(shift)
 
+        if abs((shift / sample_rate) - (0.06 / 343)) < 1e-4:
+            # Expected delay is 0.06m / (343 m/s).
+            print(
+                f"shift: {1000 * shift / sample_rate:.2f}ms. xcorr: {xcorr:e}, max_xcorr: {max_xcorr:e}, max_xcorr_shift: {1000 * max_xcorr_shift / sample_rate:.2f}ms")
+            pass
+
         if max_xcorr_shift is None:
             max_xcorr_shift = shift
             max_xcorr = xcorr
@@ -86,10 +94,12 @@ def get_most_likely_delay_from_xcorr(signal_1, signal_2, sample_rate):
             max_xcorr = xcorr
             max_xcorr_shift = shift
 
-    plt.plot(shifts, xcorrs)
-    plt.xlabel("Shift between signals (s)")
-    plt.ylabel("Cross correlation")
-    plt.show()
+    plot = False
+    if plot:
+        plt.plot(shifts, xcorrs)
+        plt.xlabel("Shift between signals (s)")
+        plt.ylabel("Cross correlation")
+        plt.show()
 
     return max_xcorr_shift / sample_rate
 
@@ -116,10 +126,11 @@ def test_params(chunk_size, method, it, max_delay):
     # sr, signal_raw = wavfile.read('./bruno_mars.wav')
     # signal_raw = signal_raw[:, 0]
 
-    sr, signal_raw = wavfile.read('./simulated_data/car.wav')
-    signal = signal_raw[sr:sr+chunk_size]
-    pred = test_delay(signal[:, 0], signal[:, 1], sr, max_delay, method)
-    print(pred)
+    sr, signal_raw = wavfile.read(
+        './Sample_Sound_Recordings/speech_1ft_0deg_maxvol.wav')
+    signal = signal_raw[sr//2:][:chunk_size]
+    pred = test_delay(signal[:, 2], signal[:, 5], sr, max_delay, method)
+    print(f"{pred * 1000:.2}ms")
 
     return 0
 
@@ -154,3 +165,9 @@ for method in ['xcorr', 'fft']:
         total_seconds_of_audio = chunk_size * iterations / 44100
         print(
             f"{method}\t{chunk_size}\t{mean:.3f}\t{(end - start)/total_seconds_of_audio:.3f}")
+
+"""
+Expected delay for speech_1ft_0deg_maxvol
+between data from microphone 3 and microphone 6:
+0.17 ms.
+"""

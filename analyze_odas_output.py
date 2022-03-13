@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-def analyze_sound_sources(sources: List[Tuple[float, float, float, float]], min_E):
+def analyze_sound_sources(sources: List[Tuple[float, float, float, float]], min_E, plot=False, plot_title=''):
     """
     Analyzes a bunch of sound sources
     A sound source is defined by (x, y, z, E), E being the "energy level" (I don't know exactly what this means)
@@ -20,6 +20,13 @@ def analyze_sound_sources(sources: List[Tuple[float, float, float, float]], min_
 
     mean = np.mean(angles)
     std = np.std(angles)
+
+    if plot:
+        plt.title(plot_title)
+        plt.xlabel('Angle (radians)')
+        plt.ylabel('Number of localizations')
+        plt.hist(angles, 25)
+        plt.show()
 
     return mean, std
 
@@ -37,6 +44,14 @@ def parse_odas_output(content: str):
             all_sources.append((src['x'], src['y'], src['z'], src['E']))
 
     return all_sources
+
+
+with open('./Sample_Sound_Recordings/speech_2ft_0deg_maxvol.json', 'r') as f:
+    all_sources = parse_odas_output(f.read())
+    analyze_sound_sources(all_sources, min_E=0.1, plot=True,
+                          plot_title='Histogram of predicted directions of arrival')
+
+exit()
 
 
 for sound_type in ['streetsounds', 'speech']:
