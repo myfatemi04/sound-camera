@@ -14,13 +14,13 @@ if len(sys.argv) > 1:
         print(" - port: the port for the server to listen on (default 12345)")
         exit()
 
-RESPEAKER_RATE = 16000
+RESPEAKER_RATE = 48000
 RESPEAKER_CHANNELS = 8 
 RESPEAKER_WIDTH = 2
 # run getDeviceInfo.py to get index
 # refer to input device id
 RESPEAKER_INDEX = 1
-CHUNK = 1024
+CHUNK = 1024 * 4
 RECORD_SECONDS = 120
 WAVE_OUTPUT_FILENAME = "output.wav"
 
@@ -34,7 +34,7 @@ def socket_send_thread(s):
         if i < len(frames):
             s.sendall(frames[i])
             total_bytes += len(frames[i])
-            print("Sent", len(frames), "chunks;", total_bytes, "bytes")
+            print(f"Sent {i+1}/{len(frames)} chunks; {total_bytes} bytes")
             i += 1
 
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -74,7 +74,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
     
     try:
         while True:
-            data = stream.read(CHUNK)
+            data = stream.read(CHUNK, exception_on_overflow=False)
             frames.append(data)
             
             total_bytes += len(data)
