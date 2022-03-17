@@ -8,6 +8,8 @@ import picamera.array
 import cv2
 import numpy as np
 
+running = False
+
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
     Chooses the places to check for a sound.
@@ -78,6 +80,8 @@ def display_camera(locations, energies):
     cv2.waitKey(1)
 
 def main():
+    global running
+
     port = 12346
     if len(sys.argv) > 1:
         try:
