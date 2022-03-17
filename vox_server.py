@@ -7,9 +7,12 @@ import picamera
 import picamera.array
 import cv2
 import numpy as np
+import select
 
 running = False
 connections = []
+energies = [0] * 513
+signals_to_send = []
 
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
@@ -45,6 +48,7 @@ def listen_for_sockets(port):
         
         while running:
             conn, addr = s.accept()
+            conn.setblocking(False)
             connections.append((conn, addr))
             print("Received connection from", addr)
 
@@ -55,7 +59,7 @@ def display_camera(locations, energies):
     cap = cv2.VideoCapture(0)
     while running:
         ret, image = cap.read()
-            
+
         for i in range(513):
             x,y,z = locations[i]
             e = energies[i] / 256
@@ -80,6 +84,62 @@ def display_camera(locations, energies):
     cv2.destroyAllWindows()
     cv2.waitKey(1)
 
+def energy_reader():
+    global energies
+    
+    while running:
+        read_sockets, write_sockets, error_sockets = select.select(connections, [], [])
+        
+        if len(read_sockets) == 0:
+            continue
+        else:
+            conn = read_sockets[0]
+        
+            energies_bytes = b''
+            while len(energies_bytes) < 513 * 2:
+                read = conn.recv(min(1024, 513 * 2 - len(energies_bytes)))
+                if len(read) == 0:
+                    print("Client disconnected")
+                
+                energies_bytes += read
+            
+            if not closed:
+                for i in range(513):
+                    energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 1], 'big', signed=False))
+
+def sound_sender():
+    global signals_to_send, connections
+    
+    while running:
+        n_signals_read = 0
+        while n_signals_read < len(signals_to_send):
+            data = signals_to_send[n_signals_read]
+            
+            for conn, addr in connections:
+                try:
+                    conn.sendall(data)
+                    print("Sent packet.")
+                except Exception as e:
+                    print(e)
+                    continue
+            
+            ready_to_read, ready_to_write, in_error = select.select([conn for (conn, _) in connections], [], [], 0)
+            # print(ready_to_read, ready_to_write, in_error)
+            
+            # if len(ready_to_write) == 0:
+            #     print("None are ready to write.")
+            #     break
+            
+            # for conn in ready_to_write:
+            #     conn.sendall(data)
+            
+            # if len(in_error) > 0:
+            #     connections = [c for c in connections if c[0] not in in_error]
+                
+            n_signals_read += 1
+        
+        signals_to_send = signals_to_send[n_signals_read:]
+        
 def main():
     port = 12346
     if len(sys.argv) > 1:
@@ -96,13 +156,12 @@ def main():
     # run getDeviceInfo.py to get index
     # refer to input device id
     RESPEAKER_INDEX = 1
-    CHUNK = 1024 * 4
+    CHUNK = 1024 * 2
 
-    global running, connections
+    global running, connections, energies, signals_to_send
     connections = []
     running = True
 
-    energies = [0] * 513
     locs = get_sample_locations(32, 32)
 
     socket_listener_thread = threading.Thread(target=listen_for_sockets, args=(port,))
@@ -110,6 +169,12 @@ def main():
 
     camera_display_thread = threading.Thread(target=display_camera, args=(locs, energies))
     camera_display_thread.start()
+    
+    energy_reading_thread = threading.Thread(target=energy_reader)
+    energy_reading_thread.start()
+    
+    sound_sending_thread = threading.Thread(target=sound_sender)
+    sound_sending_thread.start()
 
     p = pyaudio.PyAudio()
 
@@ -129,66 +194,45 @@ def main():
             format=p.get_format_from_width(RESPEAKER_WIDTH),
             channels=RESPEAKER_CHANNELS,
             input=True,
-            input_device_index=RESPEAKER_INDEX,)
+            input_device_index=RESPEAKER_INDEX,
+            frames_per_buffer=CHUNK * 4,
+        )
 
     print("Recording.")
 
     total_bytes = 0
     total_chunks = 0
-    # send_buffers = {}
-    energies = [0 for x in range(513)]
 
     try:
         while running:
-            data = stream.read(CHUNK, exception_on_overflow=False)
+            try:
+                if stream.get_read_available() < CHUNK:
+                    continue
+                
+                # print("Before", stream.get_read_available())
+                data = stream.read(CHUNK)
+                # print("After", stream.get_read_available(), len(data))
+            except:
+                print("OVERFLOW!")
+                break
             
             total_chunks += 1
             total_bytes += len(data)
             
-            print(f"Read {total_chunks} chunks; {total_bytes} bytes")
-
-            disconnected_addrs = set()
-            for (conn, addr) in connections:
-                conn: socket.socket
-                
-                conn.setblocking(False)
-                try:
-                    # if addr in send_buffers:
-                    #     for datum in send_buffers[addr]:
-                    #         conn.sendall(datum)
-
-                    conn.sendall(data)
-                except Exception as e:
-                    print("Socket Exception:", e)
-                    # errno 11 ("Resource temporarily unavailable") means that the send buffer is full
-                    # we'll just ignore that chunk for now
-                    if e.args[0] == 11:
-                        continue
-                    #     if addr not in send_buffers:
-                    #         send_buffers[addr] = []
-                        
-                    #     send_buffers[addr].append(data)
-                    
-                    disconnected_addrs.add(addr)
-                
-                
-                conn.setblocking(True)
-                energies_bytes = b''
-                while len(energies_bytes) < 513 * 2:
-                    energies_bytes += conn.recv(min(1024, 513 * 2 - len(energies_bytes)))
-                
-                for i in range(513):
-                    energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 1], 'big', signed=False))
-
-            if len(disconnected_addrs) > 0:
-                connections = [(conn, addr) for (conn, addr) in connections if addr not in disconnected_addrs]
+            # print(f"Read {total_chunks} chunks; {total_bytes} bytes", end='\r')
+            
+            signals_to_send.append(data)
 
     except KeyboardInterrupt:
         print("Interrupted; stopping.")
 
     running = False
+    
     socket_listener_thread.join(timeout=1)
     camera_display_thread.join(timeout=1)
+    energy_reading_thread.join(timeout=1)
+    sound_sending_thread.join(timeout=1)
+    
     for connection, addr in connections:
         connection.close()
 
