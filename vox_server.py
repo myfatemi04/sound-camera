@@ -57,27 +57,45 @@ def display_camera(locations, energies):
     
     cv2.startWindowThread()
     cap = cv2.VideoCapture(0)
+    
+    mask = None
+    background = None
+    
     while running:
         ret, image = cap.read()
         
-        print(np.max(energies) / 255, np.min(energies) / 255)
+        if background is None:
+            background = np.zeros(image.shape)
+            # Purple background.
+            background[:, :, 0] = 255
+            background[:, :, 2] = 255
+        
+        if mask is None:
+            mask = np.zeros(image.shape)
+        else:
+            mask[:] = 0
 
         for i in range(513):
             x,y,z = locations[i]
             e = energies[i]
             if e > 0:
                 cv2.circle(
-                    image,
+                    mask,
                     (
                         int(x * 240) + image.shape[1] // 2,
                         int(y * 240) + image.shape[0] // 2
                     ),
-                    5,
-                    (e, 0, e),
+                    10,
+                    (e, e, e),
                     -1
         )
         
-        cv2.imshow('Video Stream', image)
+        mask = mask / 255
+        combined_image = background * mask + image * (1 - mask)
+        
+        print("Rendering video stream.")
+        
+        cv2.imshow('Video Stream', np.uint8(combined_image))
         
         if cv2.waitKey(1) == ord('q'):
             running = False
@@ -111,7 +129,7 @@ def energy_reader():
                 
                 energies_bytes += read
                 
-                print("Read energies.")
+                # print("Read energies.")
             
             if not closed:
                 for i in range(513):
@@ -142,19 +160,6 @@ def sound_sender():
             
             if len(disconnected) > 0:
                 connections = [c for c in connections if c not in disconnected]
-            
-            ready_to_read, ready_to_write, in_error = select.select([conn for (conn, _) in connections], [], [], 0)
-            # print(ready_to_read, ready_to_write, in_error)
-            
-            # if len(ready_to_write) == 0:
-            #     print("None are ready to write.")
-            #     break
-            
-            # for conn in ready_to_write:
-            #     conn.sendall(data)
-            
-            # if len(in_error) > 0:
-            #     connections = [c for c in connections if c[0] not in in_error]
                 
             n_signals_read += 1
         
@@ -170,7 +175,7 @@ def main():
             print(" - port: the port for the server to listen on (default 12345)")
             return
 
-    RESPEAKER_RATE = 48000
+    RESPEAKER_RATE = 16000
     RESPEAKER_CHANNELS = 8 
     RESPEAKER_WIDTH = 2
     # run getDeviceInfo.py to get index
