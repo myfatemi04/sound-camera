@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 running = False
+connections = []
 
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
@@ -80,8 +81,6 @@ def display_camera(locations, energies):
     cv2.waitKey(1)
 
 def main():
-    global running
-
     port = 12346
     if len(sys.argv) > 1:
         try:
@@ -99,8 +98,8 @@ def main():
     RESPEAKER_INDEX = 1
     CHUNK = 1024 * 4
 
+    global running, connections
     connections = []
-
     running = True
 
     energies = [0] * 513
