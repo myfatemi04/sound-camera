@@ -78,33 +78,36 @@ def display_camera(locations, energies):
             background[:, :, 0] = 255
             background[:, :, 2] = 255
         
-        if mask is None:
-            mask = np.zeros(image.shape)
-        else:
-            mask[:] = 0
+        # if mask is None:
+        #     mask = np.zeros(image.shape)
+        # else:
+        #     mask[:] = 0
 
         for i in range(513):
             x,y,z = locations[i]
             e = energies[i]
-            if e > 0:
+            e_threshold = 20
+            if e > e_threshold:
+                new_e = e // (255 / (255 - e_threshold)) + e_threshold
                 cv2.circle(
-                    mask,
+                    image,
                     (
                         int(x * 240) + image.shape[1] // 2,
                         int(y * 240) + image.shape[0] // 2
                     ),
                     10,
-                    (e, e, e),
+                    (new_e, new_e, new_e),
                     -1
         )
         
-        mask = mask / 255
-        combined_image = background * mask + image * (1 - mask)
+        # mask = mask / 255
+        # combined_image = background * mask + image * (1 - mask)
         
-        print("Rendering video stream.")
+        # print("Rendering video stream.")
         
-        cv2.imshow('Video Stream', np.uint8(combined_image))
-        
+        # cv2.imshow('Video Stream', np.uint8(combined_image))
+        cv2.imshow('Video Stream', image)
+         
         if cv2.waitKey(1) == ord('q'):
             running = False
             break
