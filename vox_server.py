@@ -59,10 +59,12 @@ def display_camera(locations, energies):
     cap = cv2.VideoCapture(0)
     while running:
         ret, image = cap.read()
+        
+        print(np.max(energies) / 255, np.min(energies) / 255)
 
         for i in range(513):
             x,y,z = locations[i]
-            e = energies[i] / 256
+            e = energies[i]
             if e > 0:
                 cv2.circle(
                     image,
@@ -70,8 +72,8 @@ def display_camera(locations, energies):
                         int(x * 240) + image.shape[1] // 2,
                         int(y * 240) + image.shape[0] // 2
                     ),
-                    5 + int(e * 10),
-                    (0, 0, 255),
+                    5,
+                    (e, 0, e),
                     -1
         )
         
@@ -85,43 +87,61 @@ def display_camera(locations, energies):
     cv2.waitKey(1)
 
 def energy_reader():
-    global energies
+    global energies, connections
     
     while running:
-        read_sockets, write_sockets, error_sockets = select.select(connections, [], [])
+        # print("Getting list of sockets. Calling select.select()")
+        read_sockets, write_sockets, error_sockets = select.select([conn for (conn, addr) in connections], [], [], 0.1)
+        # print("select.select() call completed.")
         
         if len(read_sockets) == 0:
-            continue
+            print("No sockets to read energies from.")
         else:
             conn = read_sockets[0]
+            
+            closed = False
         
             energies_bytes = b''
             while len(energies_bytes) < 513 * 2:
                 read = conn.recv(min(1024, 513 * 2 - len(energies_bytes)))
                 if len(read) == 0:
-                    print("Client disconnected")
+                    print("Client disconnected.")
+                    closed = True
+                    break
                 
                 energies_bytes += read
+                
+                print("Read energies.")
             
             if not closed:
                 for i in range(513):
-                    energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 1], 'big', signed=False))
+                    energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 2], 'big', signed=True))
+            else:
+                print("Interesting case -- client closed mid-chunk.")
+                connections = [connection for connection in connections if connection[0] != conn]
 
 def sound_sender():
     global signals_to_send, connections
     
+    sent_packet_count = 0
     while running:
         n_signals_read = 0
         while n_signals_read < len(signals_to_send):
             data = signals_to_send[n_signals_read]
             
+            disconnected = set()
             for conn, addr in connections:
                 try:
                     conn.sendall(data)
-                    print("Sent packet.")
+                    print("Sent packet", sent_packet_count)
+                    sent_packet_count += 1
                 except Exception as e:
-                    print(e)
-                    continue
+                    print(repr(e))
+                    if e.args[0] == 32:
+                        disconnected.add((conn, addr))
+            
+            if len(disconnected) > 0:
+                connections = [c for c in connections if c not in disconnected]
             
             ready_to_read, ready_to_write, in_error = select.select([conn for (conn, _) in connections], [], [], 0)
             # print(ready_to_read, ready_to_write, in_error)
@@ -164,16 +184,16 @@ def main():
 
     locs = get_sample_locations(32, 32)
 
-    socket_listener_thread = threading.Thread(target=listen_for_sockets, args=(port,))
+    socket_listener_thread = threading.Thread(target=listen_for_sockets, args=(port,), daemon=True)
     socket_listener_thread.start()
 
-    camera_display_thread = threading.Thread(target=display_camera, args=(locs, energies))
+    camera_display_thread = threading.Thread(target=display_camera, args=(locs, energies), daemon=True)
     camera_display_thread.start()
     
-    energy_reading_thread = threading.Thread(target=energy_reader)
+    energy_reading_thread = threading.Thread(target=energy_reader, daemon=True)
     energy_reading_thread.start()
     
-    sound_sending_thread = threading.Thread(target=sound_sender)
+    sound_sending_thread = threading.Thread(target=sound_sender, daemon=True)
     sound_sending_thread.start()
 
     p = pyaudio.PyAudio()
@@ -209,17 +229,13 @@ def main():
                 if stream.get_read_available() < CHUNK:
                     continue
                 
-                # print("Before", stream.get_read_available())
                 data = stream.read(CHUNK)
-                # print("After", stream.get_read_available(), len(data))
             except:
                 print("OVERFLOW!")
                 break
             
             total_chunks += 1
             total_bytes += len(data)
-            
-            # print(f"Read {total_chunks} chunks; {total_bytes} bytes", end='\r')
             
             signals_to_send.append(data)
 
