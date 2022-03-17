@@ -13,6 +13,7 @@ running = False
 connections = []
 energies = [0] * 513
 signals_to_send = []
+most_recent_image = None
 
 RESPEAKER_RATE = 16000
 RESPEAKER_CHANNELS = 8 
@@ -60,28 +61,37 @@ def listen_for_sockets(port):
             connections.append((conn, addr))
             print("Received connection from", addr)
 
+def read_camera_data():
+    """
+    This is meant to be used as a thread. It stores the most recent image from the camera to a global.
+    """
+
+    global most_recent_image, running
+
+    cap = cv2.VideoCapture(0)
+
+    while running:
+        _, most_recent_image = cap.read()
+
 def display_camera(locations, energies):
-    global running
+    global most_recent_image, running
     
     cv2.startWindowThread()
-    cap = cv2.VideoCapture(0)
     
-    mask = None
     background = None
     
     while running:
-        ret, image = cap.read()
-        
+        image = most_recent_image
+
+        if image is None:
+            # No image has been received yet from the camera
+            continue
+
         if background is None:
             background = np.zeros(image.shape)
             # Purple background.
             background[:, :, 0] = 255
             background[:, :, 2] = 255
-        
-        # if mask is None:
-        #     mask = np.zeros(image.shape)
-        # else:
-        #     mask[:] = 0
 
         for i in range(513):
             x,y,z = locations[i]
@@ -102,8 +112,6 @@ def display_camera(locations, energies):
         
         # mask = mask / 255
         # combined_image = background * mask + image * (1 - mask)
-        
-        # print("Rendering video stream.")
         
         # cv2.imshow('Video Stream', np.uint8(combined_image))
         cv2.imshow('Video Stream', image)
@@ -203,6 +211,9 @@ def main():
     socket_listener_thread = threading.Thread(target=listen_for_sockets, args=(port,), daemon=True)
     socket_listener_thread.start()
 
+    camera_read_thread = threading.Thread(target=read_camera_data, daemon=True)
+    camera_read_thread.start()
+
     camera_display_thread = threading.Thread(target=display_camera, args=(locs, energies), daemon=True)
     camera_display_thread.start()
     
@@ -261,6 +272,7 @@ def main():
     running = False
     
     socket_listener_thread.join(timeout=1)
+    camera_read_thread.join(timeout=1)
     camera_display_thread.join(timeout=1)
     energy_reading_thread.join(timeout=1)
     sound_sending_thread.join(timeout=1)
