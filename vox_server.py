@@ -14,6 +14,14 @@ connections = []
 energies = [0] * 513
 signals_to_send = []
 
+RESPEAKER_RATE = 16000
+RESPEAKER_CHANNELS = 8 
+RESPEAKER_WIDTH = 2
+# run getDeviceInfo.py to get index
+# refer to input device id
+RESPEAKER_INDEX = 1
+CHUNK = 1024 * 4
+
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
     Chooses the places to check for a sound.
@@ -108,12 +116,15 @@ def energy_reader():
     global energies, connections
     
     while running:
+        if len(connections) == 0:
+            continue
+        
         # print("Getting list of sockets. Calling select.select()")
         read_sockets, write_sockets, error_sockets = select.select([conn for (conn, addr) in connections], [], [], 0.1)
         # print("select.select() call completed.")
         
         if len(read_sockets) == 0:
-            print("No sockets to read energies from.")
+            continue # print("No sockets to read energies from.")
         else:
             conn = read_sockets[0]
             
@@ -139,9 +150,12 @@ def energy_reader():
                 connections = [connection for connection in connections if connection[0] != conn]
 
 def sound_sender():
+    import time
+    
     global signals_to_send, connections
     
-    sent_packet_count = 0
+    start_time = time.time()
+    total_signals_read = 0
     while running:
         n_signals_read = 0
         while n_signals_read < len(signals_to_send):
@@ -151,8 +165,6 @@ def sound_sender():
             for conn, addr in connections:
                 try:
                     conn.sendall(data)
-                    print("Sent packet", sent_packet_count)
-                    sent_packet_count += 1
                 except Exception as e:
                     print(repr(e))
                     if e.args[0] == 32:
@@ -163,7 +175,11 @@ def sound_sender():
                 
             n_signals_read += 1
         
-        signals_to_send = signals_to_send[n_signals_read:]
+        if n_signals_read > 0:
+            signals_to_send = signals_to_send[n_signals_read:]
+            total_signals_read += n_signals_read
+            total_seconds_read = total_signals_read * CHUNK / RESPEAKER_RATE
+            print(f"Read {total_seconds_read:.2f}s, elapsed {time.time() - start_time:.2f}s")
         
 def main():
     port = 12346
@@ -174,14 +190,6 @@ def main():
             print("Usage: python3 vox_server.py [port]")
             print(" - port: the port for the server to listen on (default 12345)")
             return
-
-    RESPEAKER_RATE = 16000
-    RESPEAKER_CHANNELS = 8 
-    RESPEAKER_WIDTH = 2
-    # run getDeviceInfo.py to get index
-    # refer to input device id
-    RESPEAKER_INDEX = 1
-    CHUNK = 1024 * 2
 
     global running, connections, energies, signals_to_send
     connections = []
