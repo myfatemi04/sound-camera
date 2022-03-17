@@ -3,6 +3,10 @@ import socket
 import threading
 # import traceback
 import sys
+import picamera
+import picamera.array
+import cv2
+import numpy as np
 
 port = 12346
 if len(sys.argv) > 1:
@@ -12,6 +16,30 @@ if len(sys.argv) > 1:
         print("Usage: python3 vox_server.py [port]")
         print(" - port: the port for the server to listen on (default 12345)")
         exit()
+
+def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
+    """
+    Chooses the places to check for a sound.
+    """
+    
+    radius = 1
+    theta_step = np.pi / theta_granularity
+    phi_step = (2 * np.pi) / phi_granularity
+    
+    xyz_coordinates = []
+    
+    for theta in np.arange(0, (np.pi / 2 if include_only_top_hemisphere else np.pi) + theta_step, theta_step):
+        for phi in np.arange(0, 2 * np.pi, phi_step):
+            xyz_coordinates.append((
+                radius * np.sin(theta) * np.cos(phi),
+                radius * np.sin(theta) * np.sin(phi),
+                radius * np.cos(theta)
+            ))
+            
+            if theta == 0 or theta == np.pi:
+                break
+        
+    return xyz_coordinates
 
 RESPEAKER_RATE = 48000
 RESPEAKER_CHANNELS = 8 
@@ -27,6 +55,9 @@ connections = []
 
 running = True
 
+energies = [0] * 513
+locs = get_sample_locations(32, 32)
+
 def listen_for_sockets():
     global connections
 
@@ -40,8 +71,43 @@ def listen_for_sockets():
             connections.append((conn, addr))
             print("Received connection from", addr)
 
+def display_camera():
+    global running
+    
+    cv2.startWindowThread()
+    cap = cv2.VideoCapture(0)
+    while running:
+        ret, image = cap.read()
+            
+        for i in range(513):
+            x,y,z = locs[i]
+            e = energies[i] / 256
+            if e > 0:
+                cv2.circle(
+                    image,
+                    (
+                        int(x * 240) + image.shape[1] // 2,
+                        int(y * 240) + image.shape[0] // 2
+                    ),
+                    5 + int(e * 10),
+                    (0, 0, 255),
+                    -1
+        )
+        
+        cv2.imshow('Video Stream', image)
+        
+        if cv2.waitKey(1) == ord('q'):
+            running = False
+            break
+    
+    cv2.destroyAllWindows()
+    cv2.waitKey(1)
+
 socket_listener_thread = threading.Thread(target=listen_for_sockets)
 socket_listener_thread.start()
+
+camera_display_thread = threading.Thread(target=display_camera)
+camera_display_thread.start()
 
 p = pyaudio.PyAudio()
 
@@ -68,9 +134,10 @@ print("Recording.")
 total_bytes = 0
 total_chunks = 0
 # send_buffers = {}
+energies = [0 for x in range(513)]
 
 try:
-    while True:
+    while running:
         data = stream.read(CHUNK, exception_on_overflow=False)
         
         total_chunks += 1
@@ -81,6 +148,7 @@ try:
         disconnected_addrs = set()
         for (conn, addr) in connections:
             conn: socket.socket
+            
             conn.setblocking(False)
             try:
                 # if addr in send_buffers:
@@ -100,6 +168,15 @@ try:
                 #     send_buffers[addr].append(data)
                 
                 disconnected_addrs.add(addr)
+            
+            
+            conn.setblocking(True)
+            energies_bytes = b''
+            while len(energies_bytes) < 513 * 2:
+                energies_bytes += conn.recv(min(1024, 513 * 2 - len(energies_bytes)))
+            
+            for i in range(513):
+                energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 1], 'big', signed=False))
 
         if len(disconnected_addrs) > 0:
             connections = [(conn, addr) for (conn, addr) in connections if addr not in disconnected_addrs]
@@ -109,6 +186,7 @@ except KeyboardInterrupt:
 
 running = False
 socket_listener_thread.join(timeout=1)
+camera_display_thread.join(timeout=1)
 for connection, addr in connections:
     connection.close()
 
