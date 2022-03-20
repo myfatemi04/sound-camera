@@ -1,5 +1,6 @@
 # Goal: Receive sound data via a socket and save it to a WAV file.
 
+from test_spectrogram import estimate_sounds, get_channel_order_from_active_channels
 import numpy as np
 import socket
 import sys
@@ -11,7 +12,6 @@ import time
 
 canvas = np.zeros((480, 640, 3), dtype=np.uint8)
 
-from test_spectrogram import estimate_sounds, get_channel_order_from_active_channels
 
 # MODE = 'client' | 'server'
 # host = '' (default) | ip address of pi
@@ -33,143 +33,154 @@ duration = 100
 
 running = False
 
+
 def localize_and_display_sounds(s: socket.socket):
-	global chunks, running
+    global chunks, running
 
-	active_channels = [False] * 8
-	channel_order = None
-	were_active_channels_calibrated = False
+    active_channels = [False] * 8
+    channel_order = None
+    were_active_channels_calibrated = False
 
-	ever_active = [False] * 8
+    ever_active = [False] * 8
 
-	cv2.startWindowThread()
+    cv2.startWindowThread()
 
-	total_chunks_processed = 0
-	start_time = time.time()
+    total_chunks_processed = 0
+    start_time = time.time()
 
-	while running:
-		n_chunks_processed = 0
-		while n_chunks_processed < len(chunks):
-			print(f"Processing the received chunk. {n_chunks_processed} / {len(chunks)}")
+    while running:
+        n_chunks_processed = 0
+        while n_chunks_processed < len(chunks):
+            print(
+                f"Processing the received chunk. {n_chunks_processed} / {len(chunks)}")
 
-			chunk = chunks[n_chunks_processed]
-			chunk_np = np.frombuffer(chunk, dtype=np.int16).reshape(frames_per_chunk, channel_count).T / (2 ** 15)
-			chunk_np_denoised = chunk_np
-			chunk_np_denoised = nr.reduce_noise(chunk_np, framerate)
+            chunk = chunks[n_chunks_processed]
+            chunk_np = np.frombuffer(chunk, dtype=np.int16).reshape(
+                frames_per_chunk, channel_count).T / (2 ** 15)
+            chunk_np_denoised = chunk_np
+            chunk_np_denoised = nr.reduce_noise(chunk_np, framerate)
 
-			# if not were_active_channels_calibrated:
-			for channel_id in range(chunk_np.shape[0]):
-				if active_channels[channel_id] == False:
-					if np.max(np.abs(chunk_np[channel_id])) > 0.1:
-						print("STD:", np.std(chunk_np[channel_id]))
-						if were_active_channels_calibrated:
-							print("ERROR: EXTRA ACTIVE CHANNELS")
-							active_channels = [False] * 8
-							were_active_channels_calibrated = False
+            # if not were_active_channels_calibrated:
+            for channel_id in range(chunk_np.shape[0]):
+                if active_channels[channel_id] == False:
+                    if np.max(np.abs(chunk_np[channel_id])) > 0.1:
+                        print("STD:", np.std(chunk_np[channel_id]))
+                        if were_active_channels_calibrated:
+                            print("ERROR: EXTRA ACTIVE CHANNELS")
+                            active_channels = [False] * 8
+                            were_active_channels_calibrated = False
 
-							print(chunk_np[channel_id])
-						
-						active_channels[channel_id] = True
-						ever_active[channel_id] = True
-						print(active_channels)
-			
-			if sum(active_channels) == 6:
-				channel_order = get_channel_order_from_active_channels(active_channels)
-				were_active_channels_calibrated = True
-			
-			if channel_order is not None:
-				chunk_np = chunk_np[channel_order]
-			
-			canvas[:] = 0
-			xyz, E = estimate_sounds(chunk_np_denoised, framerate)
-			# print(np.min(E), np.max(E))
-			s.sendall(b''.join([int(max(0, E[i]) * 255).to_bytes(2, 'big', signed=True) for i in range(len(E))]))
-			# print("sent energy data")
-			for i in range(len(E)):
-				x, y, z = xyz[i]
-				e = E[i] # * 3
-				# if e >= 0.2:
-				cv2.circle(canvas, (int(320 + x * 320), int(240 + y * 240)), 15, (int(255 * e), 0, int(255 * e)), -1)
+                            print(chunk_np[channel_id])
 
-			cv2.imshow('canvas', canvas)
-			if cv2.waitKey(1)==ord('q'):
-				print("Exited")
-				break
-			
-			n_chunks_processed += 1
-			total_chunks_processed += 1
-		
-		if n_chunks_processed > 0:
-			chunks = chunks[n_chunks_processed:]
-			total_seconds_processed = total_chunks_processed * frames_per_chunk / framerate
-			print(f"Processed {total_seconds_processed:.2f}s; Elapsed {time.time() - start_time:.2f}")
+                        active_channels[channel_id] = True
+                        ever_active[channel_id] = True
+                        print(active_channels)
+
+            if sum(active_channels) == 6:
+                channel_order = get_channel_order_from_active_channels(
+                    active_channels)
+                were_active_channels_calibrated = True
+
+            if channel_order is not None:
+                chunk_np = chunk_np[channel_order]
+
+            canvas[:] = 0
+            xyz, E = estimate_sounds(chunk_np_denoised, framerate)
+            # print(np.min(E), np.max(E))
+            s.sendall(b''.join(
+                [int(max(0, E[i]) * 255).to_bytes(2, 'big', signed=True) for i in range(len(E))]))
+            # print("sent energy data")
+            for i in range(len(E)):
+                x, y, z = xyz[i]
+                e = E[i]  # * 3
+                # if e >= 0.2:
+                cv2.circle(canvas, (int(320 + x * 320), int(240 + y * 240)),
+                           15, (int(255 * e), 0, int(255 * e)), -1)
+
+            cv2.imshow('canvas', canvas)
+            if cv2.waitKey(1) == ord('q'):
+                print("Exited")
+                break
+
+            n_chunks_processed += 1
+            total_chunks_processed += 1
+
+        if n_chunks_processed > 0:
+            chunks = chunks[n_chunks_processed:]
+            total_seconds_processed = total_chunks_processed * frames_per_chunk / framerate
+            print(
+                f"Processed {total_seconds_processed:.2f}s; Elapsed {time.time() - start_time:.2f}")
+
 
 def listen_for_data(s: socket.socket):
-	global running, total_bytes, intermed_chunk, chunks
+    global running, total_bytes, intermed_chunk, chunks
 
-	try:
-		while running:
-			data = s.recv(chunk_byte_count)
-			if not data:
-				print("\nConnection was closed")
-				break
+    try:
+        while running:
+            data = s.recv(chunk_byte_count)
+            if not data:
+                print("\nConnection was closed")
+                break
 
-			intermed_chunk += data
-			total_bytes += len(data)
-			
-			if len(intermed_chunk) >= chunk_byte_count:
-				chunk = intermed_chunk[:chunk_byte_count]
-				intermed_chunk = intermed_chunk[chunk_byte_count:]
+            intermed_chunk += data
+            total_bytes += len(data)
 
-				chunks.append(chunk)
-				
-			if (len(chunks) * frames_per_chunk) > (duration * framerate):
-				print("Reached duration")
-				break
-	except KeyboardInterrupt:
-		print("Interrupted; ending loop and saving sound")
-		traceback.print_exc()
-		running = False
+            if len(intermed_chunk) >= chunk_byte_count:
+                chunk = intermed_chunk[:chunk_byte_count]
+                intermed_chunk = intermed_chunk[chunk_byte_count:]
+
+                chunks.append(chunk)
+
+            if (len(chunks) * frames_per_chunk) > (duration * framerate):
+                print("Reached duration")
+                break
+    except KeyboardInterrupt:
+        print("Interrupted; ending loop and saving sound")
+        traceback.print_exc()
+        running = False
+
 
 def stream_from_pi():
-	global running, chunks
+    global running, chunks
 
-	running = True
+    running = True
 
-	with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-		# Connect to Pi
-		print(f"Connecting to {host}:{port} (timeout 5s)")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        # Connect to Pi
+        print(f"Connecting to {host}:{port} (timeout 5s)")
 
-		s.settimeout(5)
+        s.settimeout(5)
 
-		try:
-			s.connect((host, port))
-		except socket.timeout:
-			print("Timed out")
-			return
+        try:
+            s.connect((host, port))
+        except socket.timeout:
+            print("Timed out")
+            return
 
-		print("Connected")
+        print("Connected")
 
-		# processing_thread = threading.Thread(target=localize_and_display_sounds, args=(s,))
-		# processing_thread.start()
+        # processing_thread = threading.Thread(target=localize_and_display_sounds, args=(s,))
+        # processing_thread.start()
 
-		listen_for_data_thread = threading.Thread(target=listen_for_data, args=(s,))
-		listen_for_data_thread.start()
+        listen_for_data_thread = threading.Thread(
+            target=listen_for_data, args=(s,))
+        listen_for_data_thread.start()
 
-		localize_and_display_sounds(s)
+        localize_and_display_sounds(s)
 
-		# processing_thread.join()
-	
-	s.close()
+        # processing_thread.join()
 
-	return
+    s.close()
 
-	all_pi = b''.join(chunks)
-	all_pi = np.frombuffer(all_pi, dtype=np.int16)
-	all_pi: np.ndarray = all_pi.reshape((len(all_pi) // channel_count, channel_count))
+    return
 
-	import scipy.io.wavfile as wf
-	wf.write('pi.wav', framerate, all_pi)
+    all_pi = b''.join(chunks)
+    all_pi = np.frombuffer(all_pi, dtype=np.int16)
+    all_pi: np.ndarray = all_pi.reshape(
+        (len(all_pi) // channel_count, channel_count))
+
+    import scipy.io.wavfile as wf
+    wf.write('pi.wav', framerate, all_pi)
 
 
 stream_from_pi()
