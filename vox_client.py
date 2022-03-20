@@ -3,7 +3,15 @@
 import numpy as np
 import socket
 import sys
+import cv2
+import traceback
 import threading
+import noisereduce as nr
+import time
+
+canvas = np.zeros((480, 640, 3), dtype=np.uint8)
+
+from test_spectrogram import estimate_sounds, get_channel_order_from_active_channels
 
 # MODE = 'client' | 'server'
 # host = '' (default) | ip address of pi
@@ -13,7 +21,7 @@ port = int(port)
 
 chunks = []
 framerate = 16000
-frames_per_chunk = 1024
+frames_per_chunk = 1024 * 4
 channel_count = 8
 frame_width = 2
 chunk_byte_count = frame_width * frames_per_chunk * channel_count
@@ -21,95 +29,147 @@ chunk_byte_count = frame_width * frames_per_chunk * channel_count
 intermed_chunk = b''
 total_bytes = 0
 
-duration = 10
+duration = 100
 
-recording = False
+running = False
 
-def stream_to_odas(odas_host, odas_port):
-	global chunks
+def localize_and_display_sounds(s: socket.socket):
+	global chunks, running
 
-	with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-		print(odas_host, odas_port)
-		# Listen
-		s.bind((odas_host, odas_port))
-		s.listen(5)
-		s.settimeout(60)
-		print("Listening for ODAS on ::15000 with a timeout of 60s")
+	active_channels = [False] * 8
+	channel_order = None
+	were_active_channels_calibrated = False
 
-		# Get a connection
-		conn, addr = s.accept()
-		print("Received ODAS connection from", addr)
-		s.settimeout(0)
+	ever_active = [False] * 8
 
-		# Send chunks
-		i = len(chunks)
-		while recording:
-			while i < len(chunks):
-				conn.sendall(chunks[i])
-				i += 1
+	cv2.startWindowThread()
+
+	total_chunks_processed = 0
+	start_time = time.time()
+
+	while running:
+		n_chunks_processed = 0
+		while n_chunks_processed < len(chunks):
+			print(f"Processing the received chunk. {n_chunks_processed} / {len(chunks)}")
+
+			chunk = chunks[n_chunks_processed]
+			chunk_np = np.frombuffer(chunk, dtype=np.int16).reshape(frames_per_chunk, channel_count).T / (2 ** 15)
+			chunk_np_denoised = chunk_np
+			chunk_np_denoised = nr.reduce_noise(chunk_np, framerate)
+
+			# if not were_active_channels_calibrated:
+			for channel_id in range(chunk_np.shape[0]):
+				if active_channels[channel_id] == False:
+					if np.max(np.abs(chunk_np[channel_id])) > 0.1:
+						print("STD:", np.std(chunk_np[channel_id]))
+						if were_active_channels_calibrated:
+							print("ERROR: EXTRA ACTIVE CHANNELS")
+							active_channels = [False] * 8
+							were_active_channels_calibrated = False
+
+							print(chunk_np[channel_id])
+						
+						active_channels[channel_id] = True
+						ever_active[channel_id] = True
+						print(active_channels)
+			
+			if sum(active_channels) == 6:
+				channel_order = get_channel_order_from_active_channels(active_channels)
+				were_active_channels_calibrated = True
+			
+			if channel_order is not None:
+				chunk_np = chunk_np[channel_order]
+			
+			canvas[:] = 0
+			xyz, E = estimate_sounds(chunk_np_denoised, framerate)
+			# print(np.min(E), np.max(E))
+			s.sendall(b''.join([int(max(0, E[i]) * 255).to_bytes(2, 'big', signed=True) for i in range(len(E))]))
+			# print("sent energy data")
+			for i in range(len(E)):
+				x, y, z = xyz[i]
+				e = E[i] # * 3
+				# if e >= 0.2:
+				cv2.circle(canvas, (int(320 + x * 320), int(240 + y * 240)), 15, (int(255 * e), 0, int(255 * e)), -1)
+
+			cv2.imshow('canvas', canvas)
+			if cv2.waitKey(1)==ord('q'):
+				print("Exited")
+				break
+			
+			n_chunks_processed += 1
+			total_chunks_processed += 1
+		
+		if n_chunks_processed > 0:
+			chunks = chunks[n_chunks_processed:]
+			total_seconds_processed = total_chunks_processed * frames_per_chunk / framerate
+			print(f"Processed {total_seconds_processed:.2f}s; Elapsed {time.time() - start_time:.2f}")
+
+def listen_for_data(s: socket.socket):
+	global running, total_bytes, intermed_chunk, chunks
+
+	try:
+		while running:
+			data = s.recv(chunk_byte_count)
+			if not data:
+				print("\nConnection was closed")
+				break
+
+			intermed_chunk += data
+			total_bytes += len(data)
+			
+			if len(intermed_chunk) >= chunk_byte_count:
+				chunk = intermed_chunk[:chunk_byte_count]
+				intermed_chunk = intermed_chunk[chunk_byte_count:]
+
+				chunks.append(chunk)
+				
+			if (len(chunks) * frames_per_chunk) > (duration * framerate):
+				print("Reached duration")
+				break
+	except KeyboardInterrupt:
+		print("Interrupted; ending loop and saving sound")
+		traceback.print_exc()
+		running = False
 
 def stream_from_pi():
-	global recording, total_bytes, intermed_chunk
+	global running, chunks
+
+	running = True
 
 	with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 		# Connect to Pi
 		print(f"Connecting to {host}:{port} (timeout 5s)")
+
 		s.settimeout(5)
+
 		try:
 			s.connect((host, port))
 		except socket.timeout:
 			print("Timed out")
-			exit()
-		s.settimeout(None)
+			return
+
 		print("Connected")
 
-		# Receive chunks
-		recording = True
-		stream_to_odas_thread = threading.Thread(target=stream_to_odas, args=('172.24.48.1', 15000), daemon=False)
-		# stream_to_odas_thread.start()
+		# processing_thread = threading.Thread(target=localize_and_display_sounds, args=(s,))
+		# processing_thread.start()
 
-		try:
-			while True:
-				data = s.recv(chunk_byte_count)
-				if not data:
-					print("\nConnection was closed")
-					break
+		listen_for_data_thread = threading.Thread(target=listen_for_data, args=(s,))
+		listen_for_data_thread.start()
 
-				intermed_chunk += data
-				total_bytes += len(data)
-				
-				if len(intermed_chunk) >= chunk_byte_count:
-					chunk = intermed_chunk[:chunk_byte_count]
-					intermed_chunk = intermed_chunk[chunk_byte_count:]
-					chunks.append(chunk)
-					
-				if (len(chunks) * frames_per_chunk) > (duration * framerate):
-					# print("\nReached duration")
-					break
-		except KeyboardInterrupt:
-			print("Interrupted; ending loop and saving sound")
-			pass
+		localize_and_display_sounds(s)
 
-		recording = False
-		# stream_to_odas_thread.join()
+		# processing_thread.join()
 	
 	s.close()
 
-	import noisereduce
+	return
 
-	# Now, time to noisereduce the Pi data
 	all_pi = b''.join(chunks)
 	all_pi = np.frombuffer(all_pi, dtype=np.int16)
 	all_pi: np.ndarray = all_pi.reshape((len(all_pi) // channel_count, channel_count))
-	filtered_all_pi = np.zeros_like(all_pi)
-	for ch in range(channel_count):
-		channel_data = all_pi[:, ch]
-		reduced_channel = noisereduce.reduce_noise(channel_data, framerate)
-		filtered_all_pi[:, ch] = reduced_channel
 
 	import scipy.io.wavfile as wf
-
 	wf.write('pi.wav', framerate, all_pi)
-	wf.write('pi_reduced.wav', framerate, filtered_all_pi)
+
 
 stream_from_pi()
