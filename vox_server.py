@@ -3,11 +3,14 @@ import socket
 import threading
 # import traceback
 import sys
+from datatypes import to_uint16
 import picamera
 import picamera.array
 import cv2
 import numpy as np
 import select
+
+from processing_packet import deserialize_processing_packet
 
 running = False
 connections = []
@@ -16,24 +19,25 @@ signals_to_send = []
 most_recent_image = None
 
 RESPEAKER_RATE = 16000
-RESPEAKER_CHANNELS = 8 
+RESPEAKER_CHANNELS = 8
 RESPEAKER_WIDTH = 2
 # run getDeviceInfo.py to get index
 # refer to input device id
 RESPEAKER_INDEX = 1
 CHUNK = 1024 * 4
 
+
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
     Chooses the places to check for a sound.
     """
-    
+
     radius = 1
     theta_step = np.pi / theta_granularity
     phi_step = (2 * np.pi) / phi_granularity
-    
+
     xyz_coordinates = []
-    
+
     for theta in np.arange(0, (np.pi / 2 if include_only_top_hemisphere else np.pi) + theta_step, theta_step):
         for phi in np.arange(0, 2 * np.pi, phi_step):
             xyz_coordinates.append((
@@ -41,11 +45,12 @@ def get_sample_locations(theta_granularity, phi_granularity, include_only_top_he
                 radius * np.sin(theta) * np.sin(phi),
                 radius * np.cos(theta)
             ))
-            
+
             if theta == 0 or theta == np.pi:
                 break
-        
+
     return xyz_coordinates
+
 
 def listen_for_sockets(port):
     global connections
@@ -54,12 +59,13 @@ def listen_for_sockets(port):
         print("Listening on ::" + str(port))
         s.bind(('', port))
         s.listen(5)
-        
+
         while running:
             conn, addr = s.accept()
             conn.setblocking(False)
             connections.append((conn, addr))
             print("Received connection from", addr)
+
 
 def read_camera_data():
     """
@@ -73,13 +79,14 @@ def read_camera_data():
     while running:
         _, most_recent_image = cap.read()
 
+
 def display_camera(locations, energies):
     global most_recent_image, running
-    
+
     cv2.startWindowThread()
-    
+
     background = None
-    
+
     while running:
         image = most_recent_image
 
@@ -94,7 +101,7 @@ def display_camera(locations, energies):
             background[:, :, 2] = 255
 
         for i in range(513):
-            x,y,z = locations[i]
+            x, y, z = locations[i]
             e = energies[i]
             e_threshold = 20
             if e > e_threshold:
@@ -108,70 +115,73 @@ def display_camera(locations, energies):
                     10,
                     (new_e, new_e, new_e),
                     -1
-        )
-        
+                )
+
         # mask = mask / 255
         # combined_image = background * mask + image * (1 - mask)
-        
+
         # cv2.imshow('Video Stream', np.uint8(combined_image))
         cv2.imshow('Video Stream', image)
-         
+
         if cv2.waitKey(1) == ord('q'):
             running = False
             break
-    
+
     cv2.destroyAllWindows()
     cv2.waitKey(1)
 
-def energy_reader():
+
+def processing_packet_reader():
     global energies, connections
-    
+
     while running:
         if len(connections) == 0:
             continue
-        
+
         # print("Getting list of sockets. Calling select.select()")
-        read_sockets, write_sockets, error_sockets = select.select([conn for (conn, addr) in connections], [], [], 0.1)
+        read_sockets, write_sockets, error_sockets = select.select(
+            [conn for (conn, addr) in connections], [], [], 0.1)
         # print("select.select() call completed.")
-        
+
         if len(read_sockets) == 0:
-            continue # print("No sockets to read energies from.")
+            continue  # print("No sockets to read energies from.")
         else:
             conn = read_sockets[0]
-            
+
             closed = False
-        
-            energies_bytes = b''
-            while len(energies_bytes) < 513 * 2:
-                read = conn.recv(min(1024, 513 * 2 - len(energies_bytes)))
+
+            packet_length = to_uint16(conn.recv(2))
+            packet = b''
+            while len(packet) < packet_length:
+                read = conn.recv(packet_length - len(packet))
                 if len(read) == 0:
                     print("Client disconnected.")
                     closed = True
                     break
-                
-                energies_bytes += read
-                
-                # print("Read energies.")
-            
+
+                packet += read
+
             if not closed:
-                for i in range(513):
-                    energies[i] = (int.from_bytes(energies_bytes[i * 2:i * 2 + 2], 'big', signed=True))
+                energies, active_locations = deserialize_processing_packet(
+                    packet, 513)
             else:
                 print("Interesting case -- client closed mid-chunk.")
-                connections = [connection for connection in connections if connection[0] != conn]
+                connections = [
+                    connection for connection in connections if connection[0] != conn]
+
 
 def sound_sender():
     import time
-    
+
     global signals_to_send, connections
-    
+
     start_time = time.time()
     total_signals_read = 0
     while running:
         n_signals_read = 0
         while n_signals_read < len(signals_to_send):
             data = signals_to_send[n_signals_read]
-            
+
             disconnected = set()
             for conn, addr in connections:
                 try:
@@ -180,18 +190,20 @@ def sound_sender():
                     print(repr(e))
                     if e.args[0] == 32:
                         disconnected.add((conn, addr))
-            
+
             if len(disconnected) > 0:
                 connections = [c for c in connections if c not in disconnected]
-                
+
             n_signals_read += 1
-        
+
         if n_signals_read > 0:
             signals_to_send = signals_to_send[n_signals_read:]
             total_signals_read += n_signals_read
             total_seconds_read = total_signals_read * CHUNK / RESPEAKER_RATE
-            print(f"Read {total_seconds_read:.2f}s, elapsed {time.time() - start_time:.2f}s")
-        
+            print(
+                f"Read {total_seconds_read:.2f}s, elapsed {time.time() - start_time:.2f}s")
+
+
 def main():
     port = 12346
     if len(sys.argv) > 1:
@@ -208,18 +220,21 @@ def main():
 
     locs = get_sample_locations(32, 32)
 
-    socket_listener_thread = threading.Thread(target=listen_for_sockets, args=(port,), daemon=True)
+    socket_listener_thread = threading.Thread(
+        target=listen_for_sockets, args=(port,), daemon=True)
     socket_listener_thread.start()
 
     camera_read_thread = threading.Thread(target=read_camera_data, daemon=True)
     camera_read_thread.start()
 
-    camera_display_thread = threading.Thread(target=display_camera, args=(locs, energies), daemon=True)
+    camera_display_thread = threading.Thread(
+        target=display_camera, args=(locs, energies), daemon=True)
     camera_display_thread.start()
-    
-    energy_reading_thread = threading.Thread(target=energy_reader, daemon=True)
+
+    energy_reading_thread = threading.Thread(
+        target=processing_packet_reader, daemon=True)
     energy_reading_thread.start()
-    
+
     sound_sending_thread = threading.Thread(target=sound_sender, daemon=True)
     sound_sending_thread.start()
 
@@ -227,7 +242,7 @@ def main():
 
     info = p.get_host_api_info_by_index(0)
     numdevices = info.get('deviceCount')
-        
+
     for i in range(0, numdevices):
         dev = p.get_device_info_by_host_api_device_index(0, i)
         if dev.get('maxInputChannels') > 0:
@@ -237,13 +252,13 @@ def main():
                 break
 
     stream = p.open(
-            rate=RESPEAKER_RATE,
-            format=p.get_format_from_width(RESPEAKER_WIDTH),
-            channels=RESPEAKER_CHANNELS,
-            input=True,
-            input_device_index=RESPEAKER_INDEX,
-            frames_per_buffer=CHUNK * 4,
-        )
+        rate=RESPEAKER_RATE,
+        format=p.get_format_from_width(RESPEAKER_WIDTH),
+        channels=RESPEAKER_CHANNELS,
+        input=True,
+        input_device_index=RESPEAKER_INDEX,
+        frames_per_buffer=CHUNK * 4,
+    )
 
     print("Recording.")
 
@@ -255,28 +270,28 @@ def main():
             try:
                 if stream.get_read_available() < CHUNK:
                     continue
-                
+
                 data = stream.read(CHUNK)
             except:
                 print("OVERFLOW!")
                 break
-            
+
             total_chunks += 1
             total_bytes += len(data)
-            
+
             signals_to_send.append(data)
 
     except KeyboardInterrupt:
         print("Interrupted; stopping.")
 
     running = False
-    
+
     socket_listener_thread.join(timeout=1)
     camera_read_thread.join(timeout=1)
     camera_display_thread.join(timeout=1)
     energy_reading_thread.join(timeout=1)
     sound_sending_thread.join(timeout=1)
-    
+
     for connection, addr in connections:
         connection.close()
 
@@ -285,6 +300,7 @@ def main():
     stream.stop_stream()
     stream.close()
     p.terminate()
+
 
 if __name__ == "__main__":
     main()
