@@ -1,10 +1,11 @@
 def _distance(a, b):
     return sum((a1 - b1) ** 2 for (a1, b1) in zip(a, b)) ** 0.5
 
-def get_non_maximum_suppression_indexes(locations, energies, deduplication_radius):
+
+def get_non_maximum_suppression_indexes(locations, energies, deduplication_radius, min_energy_to_be_considered):
     """
     Suppresses indicators with values greater than itself within a certain radius.
-    
+
     Returns the indexes of locations that are not suppressed.
     """
 
@@ -14,6 +15,9 @@ def get_non_maximum_suppression_indexes(locations, energies, deduplication_radiu
         raise ValueError(f"{len(locations)=} != {len(energies)=}")
 
     for index in range(len(locations)):
+        if energies[index] < min_energy_to_be_considered:
+            continue
+
         for other_index in range(len(locations)):
             if index == other_index:
                 continue
@@ -29,6 +33,5 @@ def get_non_maximum_suppression_indexes(locations, energies, deduplication_radiu
         else:
             # Runs if the loop was not broken out of
             unsuppressed_indexes.append(index)
-    
-    return unsuppressed_indexes
 
+    return unsuppressed_indexes
