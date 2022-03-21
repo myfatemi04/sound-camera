@@ -17,6 +17,7 @@ connections = []
 energies = [0] * 513
 signals_to_send = []
 most_recent_image = None
+active_locations = []
 
 RESPEAKER_RATE = 16000
 RESPEAKER_CHANNELS = 8
@@ -80,8 +81,8 @@ def read_camera_data():
         _, most_recent_image = cap.read()
 
 
-def display_camera(locations, energies):
-    global most_recent_image, running
+def display_camera(locations):
+    global most_recent_image, running, energies
 
     cv2.startWindowThread()
 
@@ -100,7 +101,7 @@ def display_camera(locations, energies):
             background[:, :, 0] = 255
             background[:, :, 2] = 255
 
-        for i in range(513):
+        for i in active_locations:
             x, y, z = locations[i]
             e = energies[i]
             e_threshold = 20
@@ -132,7 +133,7 @@ def display_camera(locations, energies):
 
 
 def processing_packet_reader():
-    global energies, connections
+    global energies, active_locations, connections
 
     while running:
         if len(connections) == 0:
@@ -228,7 +229,7 @@ def main():
     camera_read_thread.start()
 
     camera_display_thread = threading.Thread(
-        target=display_camera, args=(locs, energies), daemon=True)
+        target=display_camera, args=(locs,), daemon=True)
     camera_display_thread.start()
 
     energy_reading_thread = threading.Thread(
