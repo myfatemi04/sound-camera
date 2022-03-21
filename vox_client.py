@@ -1,5 +1,8 @@
 # Goal: Receive sound data via a socket and save it to a WAV file.
 
+from datatypes import from_uint16
+from non_maximum_suppression import get_non_maximum_suppression_indexes
+from processing_packet import deserialize_processing_packet, serialize_processing_packet
 from test_spectrogram import estimate_sounds, get_channel_order_from_active_channels
 import numpy as np
 import socket
@@ -86,9 +89,12 @@ def localize_and_display_sounds(s: socket.socket):
 
             canvas[:] = 0
             xyz, E = estimate_sounds(chunk_np_denoised, framerate)
+            indexes = get_non_maximum_suppression_indexes(
+                xyz, E, 0.1, (20/255))
+            packet = serialize_processing_packet(E, indexes)
+            print(deserialize_processing_packet(packet, 513)[0])
             # print(np.min(E), np.max(E))
-            s.sendall(b''.join(
-                [int(max(0, E[i]) * 255).to_bytes(2, 'big', signed=True) for i in range(len(E))]))
+            s.sendall(from_uint16(len(packet)) + packet)
             # print("sent energy data")
             for i in range(len(E)):
                 x, y, z = xyz[i]
