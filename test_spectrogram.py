@@ -4,7 +4,7 @@ from PIL import Image
 import noisereduce as nr
 
 
-mic_locations = (
+mic_locations_old = (
     (-0.0232, 0.0401, 0.0),
     (-0.0463, 0, 0),
     (-0.0232, -0.0401, 0.0),
@@ -13,17 +13,21 @@ mic_locations = (
     (0.0232, 0.0401, 0.0),
 )
 
-# rotate each location by 30 deg ccw.
-mic_locations = tuple(
-    ((x * np.cos(-np.pi / 6) + y * np.sin(-np.pi / 6)), (x * -np.sin(-np.pi / 6) + y * np.cos(-np.pi / 6)), z)
-    for x, y, z in mic_locations
+mic_locations = (
+    (-0.0232, -0.0401, 0.0),
+    (+0.0232, -0.0401, 0.0),
+    (+0.0463, 0, 0),
+    (+0.0232, +0.0401, 0.0),
+    (-0.0232, +0.0401, 0.0),
+    (-0.0463, 0, 0),
 )
 
-# pairs = set((
-#     (0, 3),
-#     (1, 4),
-#     (2, 5),
-# ))
+# rotate each location by 30 deg ccw.
+mic_locations = tuple(
+    ((x * np.cos(-np.pi / 6) + y * np.sin(-np.pi / 6)),
+     (x * -np.sin(-np.pi / 6) + y * np.cos(-np.pi / 6)), z)
+    for x, y, z in mic_locations
+)
 
 pairs = set((
     (0, 1),
@@ -50,6 +54,7 @@ def complex_dot_product(a: np.ndarray, b: np.ndarray):
     """
     return a.real * b.real + a.imag * b.imag
 
+
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
     """
     Chooses the places to check for a sound.
@@ -71,8 +76,9 @@ def get_sample_locations(theta_granularity, phi_granularity, include_only_top_he
 
             if theta == 0 or theta == np.pi:
                 break
-    
+
     return xyz_coordinates
+
 
 def get_distance(location_1, location_2):
     distance = (
@@ -83,8 +89,10 @@ def get_distance(location_1, location_2):
 
     return distance
 
+
 def get_time_delay_of_arrival_in_seconds(mic_location, source_location):
     return get_distance(mic_location, source_location) / 343
+
 
 def save_spectrogram_image(spectrogram):
     logged = np.log(np.abs(spectrogram) + 0.1)
@@ -96,21 +104,25 @@ def save_spectrogram_image(spectrogram):
 
     Image.fromarray(logged_bitmap[::-1]).save('./spectrogram.png')
 
+
 def estimate_sounds_no_transforms(waveform, sample_rate):
     import time
     start = time.time()
 
     all_xyz = []
     all_correlations = []
-    pair_norms = {(a, b): (np.linalg.norm(waveform[a]) * np.linalg.norm(waveform[b])) for a, b in pairs}
+    pair_norms = {(a, b): (np.linalg.norm(
+        waveform[a]) * np.linalg.norm(waveform[b])) for a, b in pairs}
 
     for xyz in get_sample_locations(theta_granularity=32, phi_granularity=32):
         total_correlation = 0
         for mic_a, mic_b in pairs:
             sig_a = waveform[mic_a]
             sig_b = waveform[mic_b]
-            tdoa_a_s = get_time_delay_of_arrival_in_seconds(mic_locations[mic_a], xyz)
-            tdoa_b_s = get_time_delay_of_arrival_in_seconds(mic_locations[mic_b], xyz)
+            tdoa_a_s = get_time_delay_of_arrival_in_seconds(
+                mic_locations[mic_a], xyz)
+            tdoa_b_s = get_time_delay_of_arrival_in_seconds(
+                mic_locations[mic_b], xyz)
             tdoa_a = int(tdoa_a_s * sample_rate)
             tdoa_b = int(tdoa_b_s * sample_rate)
 
@@ -129,8 +141,9 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
             else:
                 a_seg = sig_a
                 b_seg = sig_b
-            
-            correlation = (a_seg * b_seg).sum() / (pair_norms[mic_a, mic_b] + 0.0000001)
+
+            correlation = (a_seg * b_seg).sum() / \
+                (pair_norms[mic_a, mic_b] + 0.0000001)
 
             total_correlation += correlation
 
@@ -139,16 +152,17 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
 
         all_xyz.append(xyz)
         all_correlations.append(total_correlation / len(pairs))
-    
+
     all_xyz = np.array(all_xyz)
     all_correlations = np.array(all_correlations)
 
     end = time.time()
     # print(f"Time: {end - start:.2f}")
-    
+
     return all_xyz, all_correlations
 
-def estimate_sounds(waveform, sample_rate, plot = False):
+
+def estimate_sounds(waveform, sample_rate, plot=False):
     # Estimates sounds in a raw waveform, making some adjustments along the way.
 
     # waveform = nr.reduce_noise(waveform, sample_rate)
@@ -175,18 +189,21 @@ def estimate_sounds(waveform, sample_rate, plot = False):
     #     reconstructed = librosa.istft(phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
     #     xyz, correlations = estimate_sounds_no_transforms(reconstructed, sample_rate)
 
-    reconstructed_based_on_phases = librosa.istft(phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+    reconstructed_based_on_phases = librosa.istft(
+        phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-    all_xyz, all_correlations = estimate_sounds_no_transforms(reconstructed_based_on_phases, sample_rate)
-    
+    all_xyz, all_correlations = estimate_sounds_no_transforms(
+        reconstructed_based_on_phases, sample_rate)
+
     if plot:
         import matplotlib.pyplot as plt
         from mpl_toolkits import mplot3d
 
         ax = plt.axes(projection='3d')
-        ax.scatter3D(all_xyz[:, 0], all_xyz[:, 1], all_xyz[:, 2], c=all_correlations, cmap='coolwarm')
+        ax.scatter3D(all_xyz[:, 0], all_xyz[:, 1],
+                     all_xyz[:, 2], c=all_correlations, cmap='coolwarm')
         plt.show()
-    
+
     return all_xyz, all_correlations
 
 
@@ -194,9 +211,12 @@ def get_channel_order_from_active_channels(active_channels):
     active_channels = np.array(active_channels)
     active_channels_padded = np.array([*active_channels, *active_channels])
     active_channel_indexes = np.arange(len(active_channels))
-    active_channel_indexes_padded = [*active_channel_indexes, *active_channel_indexes]
-    contiguous_true_block_start_index = active_channels_padded.argmin() + (active_channels == False).sum()
-    contiguous_true_block_end_index = contiguous_true_block_start_index + active_channels.sum()
+    active_channel_indexes_padded = [
+        *active_channel_indexes, *active_channel_indexes]
+    contiguous_true_block_start_index = active_channels_padded.argmin() + \
+        (active_channels == False).sum()
+    contiguous_true_block_end_index = contiguous_true_block_start_index + \
+        active_channels.sum()
 
     return active_channel_indexes_padded[contiguous_true_block_start_index:contiguous_true_block_end_index]
 
@@ -230,11 +250,11 @@ if __name__ == "__main__":
     import scipy.io.wavfile as wf
     import noisereduce as nr
 
-
     sample_rate = 16000
     for filename in sorted(os.listdir('./audio')):
         print(filename)
-        waveform, _ = librosa.load('./audio/' + filename, sr=sample_rate, mono=False)
+        waveform, _ = librosa.load(
+            './audio/' + filename, sr=sample_rate, mono=False)
 
         waveform = nr.reduce_noise(waveform, sample_rate)
 
@@ -248,5 +268,3 @@ if __name__ == "__main__":
 
         waveform = waveform[get_channel_order(waveform)]
         estimate_sounds(waveform, sample_rate, plot=True)
-
-
