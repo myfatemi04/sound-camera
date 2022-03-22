@@ -23,8 +23,8 @@ host, port = sys.argv[1:]
 port = int(port)
 
 chunks = []
-framerate = 16000
-frames_per_chunk = 1024 * 4
+framerate = 48000
+frames_per_chunk = 1024 * 4 * 3
 channel_count = 8
 frame_width = 2
 chunk_byte_count = frame_width * frames_per_chunk * channel_count
@@ -90,10 +90,11 @@ def localize_and_display_sounds(s: socket.socket):
             canvas[:] = 0
             xyz, E = estimate_sounds(chunk_np_denoised, framerate)
             indexes = get_non_maximum_suppression_indexes(
-                xyz, E, 0.1, (20/255))
+                xyz, E, 0.2, 0.03)
             packet = serialize_processing_packet(E, indexes)
-            print(deserialize_processing_packet(packet, 513)[0])
-            # print(np.min(E), np.max(E))
+
+            # print(deserialize_processing_packet(packet, 513)[0])
+            print(np.min(E), np.max(E))
             s.sendall(from_uint16(len(packet)) + packet)
             # print("sent energy data")
             for i in range(len(E)):
