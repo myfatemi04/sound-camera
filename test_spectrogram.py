@@ -29,6 +29,18 @@ mic_locations = tuple(
     for x, y, z in mic_locations
 )
 
+pairs_0 = set((
+    (0, 3),
+    (1, 4),
+    (2, 5),
+    (0, 2),
+    (0, 4),
+    (2, 4),
+    (1, 3),
+    (1, 5),
+    (3, 5),
+))
+
 pairs = set((
     (0, 1),
     (0, 2),
@@ -105,6 +117,26 @@ def save_spectrogram_image(spectrogram):
     Image.fromarray(logged_bitmap[::-1]).save('./spectrogram.png')
 
 
+def get_xcorr(sig_a, sig_b, tdoa_a, tdoa_b):
+    if tdoa_a < tdoa_b:
+        # B comes after A.
+        # Chop off the most recent part of B by `difference` frames.
+        difference = tdoa_b - tdoa_a
+        a_seg = sig_a[difference:]
+        b_seg = sig_b[:-difference]
+    elif tdoa_a > tdoa_b:
+        # A comes after B.
+        # Chop off the most recent part of A by `difference` frames.
+        difference = tdoa_a - tdoa_b
+        a_seg = sig_a[:-difference]
+        b_seg = sig_b[difference:]
+    else:
+        a_seg = sig_a
+        b_seg = sig_b
+
+    return (a_seg * b_seg).sum()
+
+
 def estimate_sounds_no_transforms(waveform, sample_rate):
     import time
     start = time.time()
@@ -115,7 +147,6 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
         waveform[a]) * np.linalg.norm(waveform[b])) for a, b in pairs}
 
     for xyz in get_sample_locations(theta_granularity=32, phi_granularity=32):
-        total_correlation = 0
         for mic_a, mic_b in pairs:
             sig_a = waveform[mic_a]
             sig_b = waveform[mic_b]
@@ -126,29 +157,11 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
             tdoa_a = int(tdoa_a_s * sample_rate)
             tdoa_b = int(tdoa_b_s * sample_rate)
 
-            if tdoa_a < tdoa_b:
-                # B comes after A.
-                # Chop off the most recent part of B by `difference` frames.
-                difference = tdoa_b - tdoa_a
-                a_seg = sig_a[difference:]
-                b_seg = sig_b[:-difference]
-            elif tdoa_a > tdoa_b:
-                # A comes after B.
-                # Chop off the most recent part of A by `difference` frames.
-                difference = tdoa_a - tdoa_b
-                a_seg = sig_a[:-difference]
-                b_seg = sig_b[difference:]
-            else:
-                a_seg = sig_a
-                b_seg = sig_b
-
-            correlation = (a_seg * b_seg).sum() / \
+            # TODO: Implement a sliding window for cross-correlation
+            correlation = get_xcorr(sig_a, sig_b, tdoa_a, tdoa_b) / \
                 (pair_norms[mic_a, mic_b] + 0.0000001)
 
             total_correlation += correlation
-
-        # x, y, z = xyz
-        # print(f"({x:.2f}, {y:.2f}, {z:.2f}): {total_correlation:.2f}")
 
         all_xyz.append(xyz)
         all_correlations.append(total_correlation / len(pairs))
