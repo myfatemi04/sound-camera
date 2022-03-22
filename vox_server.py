@@ -9,6 +9,7 @@ import picamera.array
 import cv2
 import numpy as np
 import select
+import pickle
 
 from processing_packet import deserialize_processing_packet
 
@@ -19,13 +20,17 @@ signals_to_send = []
 most_recent_image = None
 active_locations = []
 
-RESPEAKER_RATE = 16000
+RESPEAKER_RATE = 48000
 RESPEAKER_CHANNELS = 8
 RESPEAKER_WIDTH = 2
 # run getDeviceInfo.py to get index
 # refer to input device id
 RESPEAKER_INDEX = 1
 CHUNK = 1024 * 4
+
+freqs = []
+xyz = []
+E = []
 
 
 def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
@@ -57,8 +62,12 @@ def listen_for_sockets(port):
     global connections
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind(('', port))
+        except:
+            print("Socket bind error")
+            exit()
         print("Listening on ::" + str(port))
-        s.bind(('', port))
         s.listen(5)
 
         while running:
@@ -100,23 +109,57 @@ def display_camera(locations):
             # Purple background.
             background[:, :, 0] = 255
             background[:, :, 2] = 255
-
-        for i in active_locations:
-            x, y, z = locations[i]
-            e = energies[i]
-            e_threshold = 20
-            if e > e_threshold:
-                new_e = e // (255 / (255 - e_threshold)) + e_threshold
+        
+        colors = [
+            (1, 0, 0),
+            (1, 1, 0),
+            (0, 1, 0),
+            (0, 1, 1),
+            (0, 0, 1),
+            (1, 0, 1),
+        ]
+        for i in range(len(xyz)):
+            freq = freqs[i]
+            x, y, z = xyz[i]
+            e = E[i]
+            # x_proj / z_proj = x / z
+            # x_proj = 0.5 * x / z
+            x_proj = -480 * x / (z / 4 + 1)
+            y_proj = 480 * y / (z / 4 + 1)
+            new_e = int(255 * e) # int(e // (255 / (255 - e_threshold)) + e_threshold)
+            if new_e >= 40:
                 cv2.circle(
                     image,
                     (
-                        int(x * 240) + image.shape[1] // 2,
-                        int(y * 240) + image.shape[0] // 2
+                        int(x_proj) + image.shape[1] // 2,
+                        int(y_proj) + image.shape[0] // 2
                     ),
-                    10,
-                    (new_e, new_e, new_e),
+                    10, # + new_e // 4,
+                    (new_e * colors[freq][0], new_e * colors[freq][1], new_e * colors[freq][2]),
                     -1
                 )
+        
+        if False:
+            for i in active_locations:
+                x, y, z = locations[i]
+                e = energies[i]
+                e_threshold = 12
+                # x_proj / z_proj = x / z
+                # x_proj = 0.5 * x / z
+                if e > e_threshold:
+                    x_proj = 0.5 * x / (z / 4 + 1)
+                    y_proj = 0.5 * y / (z / 4 + 1)
+                    new_e = int(e // (255 / (255 - e_threshold)) + e_threshold)
+                    cv2.circle(
+                        image,
+                        (
+                            int(-x_proj * 480) + image.shape[1] // 2,
+                            int(-y_proj * 480) + image.shape[0] // 2
+                        ),
+                        10, # + new_e // 4,
+                        (new_e, new_e, new_e),
+                        -1
+                    )
 
         # mask = mask / 255
         # combined_image = background * mask + image * (1 - mask)
@@ -133,7 +176,8 @@ def display_camera(locations):
 
 
 def processing_packet_reader():
-    global energies, active_locations, connections
+    global energies, active_locations, connections, locs
+    global xyz, freqs, E
 
     while running:
         if len(connections) == 0:
@@ -163,8 +207,9 @@ def processing_packet_reader():
                 packet += read
 
             if not closed:
-                energies, active_locations = deserialize_processing_packet(
-                    packet, 513)
+                freqs, xyz, E = pickle.loads(packet)
+                # energies, active_locations = deserialize_processing_packet(
+                #     packet, len(locs))
             else:
                 print("Interesting case -- client closed mid-chunk.")
                 connections = [
@@ -215,11 +260,13 @@ def main():
             print(" - port: the port for the server to listen on (default 12345)")
             return
 
-    global running, connections, energies, signals_to_send
+    global running, connections, energies, signals_to_send, locs
     connections = []
     running = True
 
-    locs = get_sample_locations(32, 32)
+    # locs = get_sample_locations(32, 32)
+    locs = get_sample_locations(16, 16)
+    energies = [0] * len(locs)
 
     socket_listener_thread = threading.Thread(
         target=listen_for_sockets, args=(port,), daemon=True)
