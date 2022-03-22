@@ -54,14 +54,9 @@ def localize_and_display_sounds(s: socket.socket):
     while running:
         n_chunks_processed = 0
         while n_chunks_processed < len(chunks):
-            print(
-                f"Processing the received chunk. {n_chunks_processed} / {len(chunks)}")
-
             chunk = chunks[n_chunks_processed]
             chunk_np = np.frombuffer(chunk, dtype=np.int16).reshape(
                 frames_per_chunk, channel_count).T / (2 ** 15)
-            chunk_np_denoised = chunk_np
-            chunk_np_denoised = nr.reduce_noise(chunk_np, framerate)
 
             # if not were_active_channels_calibrated:
             for channel_id in range(chunk_np.shape[0]):
@@ -86,23 +81,42 @@ def localize_and_display_sounds(s: socket.socket):
 
             if channel_order is not None:
                 chunk_np = chunk_np[channel_order]
+            else:
+                chunk_np = chunk_np[:6]
+
+            chunk_np_denoised = chunk_np
+            chunk_np_denoised = nr.reduce_noise(chunk_np, framerate)
 
             canvas[:] = 0
-            xyz, E = estimate_sounds(chunk_np_denoised, framerate)
-            indexes = get_non_maximum_suppression_indexes(
-                xyz, E, 0.2, 0.03)
-            packet = serialize_processing_packet(E, indexes)
+            freq, xyz, E = estimate_sounds(chunk_np_denoised, framerate)
+            E = (E - np.min(E)) * (1 / (np.max(E) - np.min(E)))
+            # indexes = get_non_maximum_suppression_indexes(
+            #     xyz, E, 0.5, 0.03)
+            # packet = serialize_processing_packet(E, indexes)
+            packet = serialize_processing_packet(E, [])
 
-            # print(deserialize_processing_packet(packet, 513)[0])
-            print(np.min(E), np.max(E))
+            print(
+                f"Processed the received chunk. {n_chunks_processed} / {len(chunks)} ({np.min(E):.5f} to {np.max(E):.5f})")
+
             s.sendall(from_uint16(len(packet)) + packet)
+
+            colors = [
+                (1, 0, 0),
+                (1, 1, 0),
+                (0, 1, 0),
+                (0, 1, 1),
+                (0, 0, 1),
+                (1, 0, 1),
+            ]
+
             # print("sent energy data")
-            for i in range(len(E)):
+            for i in range(len(xyz)):
+                bucket = freq[i]
                 x, y, z = xyz[i]
                 e = E[i]  # * 3
                 # if e >= 0.2:
                 cv2.circle(canvas, (int(320 + x * 320), int(240 + y * 240)),
-                           15, (int(255 * e), 0, int(255 * e)), -1)
+                           15, (int(255 * e) * colors[bucket][0], int(255 * e) * colors[bucket][1], int(255 * e) * colors[bucket][2]), -1)
 
             cv2.imshow('canvas', canvas)
             if cv2.waitKey(1) == ord('q'):

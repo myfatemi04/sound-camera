@@ -143,28 +143,25 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
 
     all_xyz = []
     all_correlations = []
-    pair_norms = {(a, b): (np.linalg.norm(
-        waveform[a]) * np.linalg.norm(waveform[b])) for a, b in pairs}
 
-    for xyz in get_sample_locations(theta_granularity=32, phi_granularity=32):
-        for mic_a, mic_b in pairs:
-            sig_a = waveform[mic_a]
-            sig_b = waveform[mic_b]
-            tdoa_a_s = get_time_delay_of_arrival_in_seconds(
-                mic_locations[mic_a], xyz)
-            tdoa_b_s = get_time_delay_of_arrival_in_seconds(
-                mic_locations[mic_b], xyz)
-            tdoa_a = int(tdoa_a_s * sample_rate)
-            tdoa_b = int(tdoa_b_s * sample_rate)
+    formed_beam = np.zeros(waveform.shape[1])
+    for xyz in get_sample_locations(theta_granularity=16, phi_granularity=16):
+        formed_beam[:] = 0
+        for mic in range(len(waveform)):
+            delay = int(get_time_delay_of_arrival_in_seconds(
+                mic_locations[mic], xyz) * sample_rate)
 
-            # TODO: Implement a sliding window for cross-correlation
-            correlation = get_xcorr(sig_a, sig_b, tdoa_a, tdoa_b) / \
-                (pair_norms[mic_a, mic_b] + 0.0000001)
+            # If delay < 0, then we should be playing future sounds earlier.
+            # If delay > 0, then we should be playing past sounds later.
+            if delay < 0:
+                formed_beam[:-delay] += waveform[mic][delay:]
+            else:  # Include delay == 0
+                formed_beam[delay:] += waveform[mic][:-delay]
 
-            total_correlation += correlation
+        average_beam = formed_beam / len(waveform)
 
         all_xyz.append(xyz)
-        all_correlations.append(total_correlation / len(pairs))
+        all_correlations.append(np.mean(average_beam ** 2))
 
     all_xyz = np.array(all_xyz)
     all_correlations = np.array(all_correlations)
@@ -173,6 +170,18 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
     # print(f"Time: {end - start:.2f}")
 
     return all_xyz, all_correlations
+
+
+def filter_frequencies(spectrogram, start_index, end_index):
+    return np.concatenate(
+        (
+            np.zeros((6, start_index, spectrogram.shape[-1])),
+            spectrogram[:, start_index:end_index, :],
+            np.zeros((6, spectrogram.shape[-2] -
+                     end_index, spectrogram.shape[-1]))
+        ),
+        axis=1
+    )
 
 
 def estimate_sounds(waveform, sample_rate, plot=False):
@@ -192,32 +201,53 @@ def estimate_sounds(waveform, sample_rate, plot=False):
         win_length=fft_window_length
     )
 
-    phases = spectrogram / (np.abs(spectrogram) + 0.0001)
+    # phases = spectrogram / (np.abs(spectrogram) + 0.0001)
 
-    # # Now, divide into frequency buckets.
-    # sound_localization_frequency_bucket_count = 16
-    # bucket_numbers_by_index = (np.arange(spectrogram.shape[0]) * sound_localization_frequency_bucket_count // fft_frequency_count)
-    # for bucket_number in range(sound_localization_frequency_bucket_count):
-    #     masked_spectrogram = np.where(bucket_numbers_by_index == bucket_number, spectrogram, 0)
-    #     reconstructed = librosa.istft(phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
-    #     xyz, correlations = estimate_sounds_no_transforms(reconstructed, sample_rate)
+    all_frequency_buckets = []
+    all_xyz = []
+    all_correlations = []
 
-    reconstructed_based_on_phases = librosa.istft(
-        phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+    # Now, divide into frequency buckets.
+    sound_localization_frequency_bucket_count = 6
+    frequencies_per_bucket = spectrogram.shape[-2] // sound_localization_frequency_bucket_count
+    for bucket_number in range(sound_localization_frequency_bucket_count):
+        masked_spectrogram = filter_frequencies(
+            spectrogram, bucket_number * frequencies_per_bucket, (bucket_number + 1) * frequencies_per_bucket)
 
-    all_xyz, all_correlations = estimate_sounds_no_transforms(
-        reconstructed_based_on_phases, sample_rate)
+        masked_spectrogram_phases = masked_spectrogram / \
+            (np.abs(spectrogram) + 0.00001)
 
-    if plot:
-        import matplotlib.pyplot as plt
-        from mpl_toolkits import mplot3d
+        filtered_signal = librosa.istft(
+            masked_spectrogram_phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-        ax = plt.axes(projection='3d')
-        ax.scatter3D(all_xyz[:, 0], all_xyz[:, 1],
-                     all_xyz[:, 2], c=all_correlations, cmap='coolwarm')
-        plt.show()
+        # print(bucket_number, np.mean(filtered_signal ** 2) ** 0.5)
 
-    return all_xyz, all_correlations
+        xyz, correlations = estimate_sounds_no_transforms(
+            filtered_signal, sample_rate)
+        max_index = np.argmax(correlations)
+        max_xyz = xyz[max_index]
+        max_correlation = correlations[max_index]
+
+        all_frequency_buckets.append(bucket_number)
+        all_xyz.append(max_xyz)
+        all_correlations.append(max_correlation)
+
+    # reconstructed_based_on_phases = librosa.istft(
+    #     phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+
+    # all_xyz, all_correlations = estimate_sounds_no_transforms(
+    #     reconstructed_based_on_phases, sample_rate)
+
+    # if plot:
+    #     import matplotlib.pyplot as plt
+    #     from mpl_toolkits import mplot3d
+
+    #     ax = plt.axes(projection='3d')
+    #     ax.scatter3D(all_xyz[:, 0], all_xyz[:, 1],
+    #                  all_xyz[:, 2], c=all_correlations, cmap='coolwarm')
+    #     plt.show()
+
+    return all_frequency_buckets, all_xyz, all_correlations
 
 
 def get_channel_order_from_active_channels(active_channels):
