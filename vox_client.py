@@ -1,5 +1,6 @@
 # Goal: Receive sound data via a socket and save it to a WAV file.
 
+import pickle
 from datatypes import from_uint16
 from non_maximum_suppression import get_non_maximum_suppression_indexes
 from processing_packet import deserialize_processing_packet, serialize_processing_packet
@@ -90,10 +91,10 @@ def localize_and_display_sounds(s: socket.socket):
             canvas[:] = 0
             freq, xyz, E = estimate_sounds(chunk_np_denoised, framerate)
             E = (E - np.min(E)) * (1 / (np.max(E) - np.min(E)))
+            packet = pickle.dumps((freq, xyz, E))
+
             # indexes = get_non_maximum_suppression_indexes(
             #     xyz, E, 0.5, 0.03)
-            # packet = serialize_processing_packet(E, indexes)
-            packet = serialize_processing_packet(E, [])
 
             print(
                 f"Processed the received chunk. {n_chunks_processed} / {len(chunks)} ({np.min(E):.5f} to {np.max(E):.5f})")
