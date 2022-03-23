@@ -11,7 +11,7 @@ import picamera.array
 import pyaudio
 
 from datatypes import to_uint16
-from test_spectrogram import get_sample_locations
+from structure import get_sample_locations
 
 running = False
 connections = []
