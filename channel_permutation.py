@@ -1,5 +1,4 @@
 import numpy as np
-from test_spectrogram import get_channel_order_from_active_channels
 
 
 class ChannelPermutationDetector:

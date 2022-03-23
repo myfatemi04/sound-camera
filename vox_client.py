@@ -61,7 +61,7 @@ def localize_and_display_sounds(s: socket.socket):
     while running:
         chunks_processed_iter = 0
         while chunks_processed_iter < len(chunk_buffers):
-            chunk = buffer_to_waveform(chunk_buffers[chunks_processed_iter])
+            chunk = buffer_to_waveform(chunk_buffers[chunks_processed_iter], 8)
 
             channel_order = permutation_detector.detect_permutation(chunk)
             if channel_order is not None:
