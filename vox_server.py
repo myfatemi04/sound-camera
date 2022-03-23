@@ -1,22 +1,20 @@
-import pyaudio
+import pickle
+import select
 import socket
-import threading
-# import traceback
 import sys
-from datatypes import to_uint16
-import picamera
-import picamera.array
+import threading
+
 import cv2
 import numpy as np
-import select
-import pickle
+import picamera
+import picamera.array
+import pyaudio
 
-from processing_packet import deserialize_processing_packet
+from datatypes import to_uint16
 from test_spectrogram import get_sample_locations
 
 running = False
 connections = []
-energies = [0] * 513
 signal_queue = []
 most_recent_image = None
 active_locations = []
@@ -29,9 +27,9 @@ RESPEAKER_WIDTH = 2
 # Number of frames to read before sending a chunk of data to the processing server.
 CHUNK = 1024 * 4
 
-freqs = []
-xyz = []
-E = []
+frequency_buckets = []
+locations = []
+energies = []
 
 
 def listen_for_sockets(port):
@@ -94,50 +92,26 @@ def display_camera(locations):
             (0, 0, 1),
             (1, 0, 1),
         ]
-        for i in range(len(xyz)):
-            freq = freqs[i]
-            x, y, z = xyz[i]
-            e = E[i]
+        for i in range(len(locations)):
+            bucket = frequency_buckets[i]
+            x, y, z = locations[i]
+            energy = energies[i]
             # x_proj / z_proj = x / z
             # x_proj = 0.5 * x / z
             x_proj = -480 * x / (z / 4 + 1)
             y_proj = 480 * y / (z / 4 + 1)
             # int(e // (255 / (255 - e_threshold)) + e_threshold)
-            new_e = int(255 * e)
-            if new_e >= 40:
+            color = tuple(
+                int(energy * 255 * colors[int(bucket)][i]) for i in range(3))
+            if energy >= 40 / 255:
                 cv2.circle(
                     image,
                     (
                         int(x_proj) + image.shape[1] // 2,
                         int(y_proj) + image.shape[0] // 2
                     ),
-                    10,  # + new_e // 4,
-                    (new_e * colors[freq][0], new_e * \
-                     colors[freq][1], new_e * colors[freq][2]),
-                    -1
+                    10, color, -1
                 )
-
-        if False:
-            for i in active_locations:
-                x, y, z = locations[i]
-                e = energies[i]
-                e_threshold = 12
-                # x_proj / z_proj = x / z
-                # x_proj = 0.5 * x / z
-                if e > e_threshold:
-                    x_proj = 0.5 * x / (z / 4 + 1)
-                    y_proj = 0.5 * y / (z / 4 + 1)
-                    new_e = int(e // (255 / (255 - e_threshold)) + e_threshold)
-                    cv2.circle(
-                        image,
-                        (
-                            int(-x_proj * 480) + image.shape[1] // 2,
-                            int(-y_proj * 480) + image.shape[0] // 2
-                        ),
-                        10,  # + new_e // 4,
-                        (new_e, new_e, new_e),
-                        -1
-                    )
 
         # mask = mask / 255
         # combined_image = background * mask + image * (1 - mask)
@@ -155,7 +129,7 @@ def display_camera(locations):
 
 def processing_packet_reader():
     global energies, active_locations, connections, locs
-    global xyz, freqs, E
+    global locations, frequency_buckets, energies
 
     while running:
         if len(connections) == 0:
@@ -185,7 +159,7 @@ def processing_packet_reader():
                 packet += read
 
             if not closed:
-                freqs, xyz, E = pickle.loads(packet)
+                frequency_buckets, locations, energies = pickle.loads(packet)
                 # energies, active_locations = deserialize_processing_packet(
                 #     packet, len(locs))
             else:
@@ -290,7 +264,6 @@ def main():
     running = True
 
     locs = get_sample_locations(16, 16)
-    energies = [0] * len(locs)
 
     join_threads = start_threads(port, locs)
 
