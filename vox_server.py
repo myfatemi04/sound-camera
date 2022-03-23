@@ -64,8 +64,8 @@ def read_camera_data():
         _, most_recent_image = cap.read()
 
 
-def display_camera(locations):
-    global most_recent_image, running, energies
+def display_camera():
+    global most_recent_image, running, energies, frequency_buckets, locations
 
     cv2.startWindowThread()
 
@@ -102,7 +102,7 @@ def display_camera(locations):
             y_proj = 480 * y / (z / 4 + 1)
             # int(e // (255 / (255 - e_threshold)) + e_threshold)
             color = tuple(
-                int(energy * 255 * colors[int(bucket)][i]) for i in range(3))
+                int(1 * 255 * colors[int(bucket)][i]) for i in range(3))
             if energy >= 40 / 255:
                 cv2.circle(
                     image,
@@ -110,7 +110,7 @@ def display_camera(locations):
                         int(x_proj) + image.shape[1] // 2,
                         int(y_proj) + image.shape[0] // 2
                     ),
-                    10, color, -1
+                    int(5 + energy * 25), color, -1
                 )
 
         # mask = mask / 255
@@ -216,7 +216,7 @@ def start_threads(port: int, locs: list):
     camera_read_thread.start()
 
     camera_display_thread = threading.Thread(
-        target=display_camera, args=(locs,), daemon=True)
+        target=display_camera, daemon=True)
     camera_display_thread.start()
 
     energy_reading_thread = threading.Thread(
