@@ -11,46 +11,22 @@ import numpy as np
 import select
 
 from processing_packet import deserialize_processing_packet
+from test_spectrogram import get_sample_locations
 
 running = False
 connections = []
 energies = [0] * 513
-signals_to_send = []
+signal_queue = []
 most_recent_image = None
 active_locations = []
 
 RESPEAKER_RATE = 16000
+# Number of input and output channels of the microphone array.
 RESPEAKER_CHANNELS = 8
+# Sample width.
 RESPEAKER_WIDTH = 2
-# run getDeviceInfo.py to get index
-# refer to input device id
-RESPEAKER_INDEX = 1
+# Number of frames to read before sending a chunk of data to the processing server.
 CHUNK = 1024 * 4
-
-
-def get_sample_locations(theta_granularity, phi_granularity, include_only_top_hemisphere=True):
-    """
-    Chooses the places to check for a sound.
-    """
-
-    radius = 1
-    theta_step = np.pi / theta_granularity
-    phi_step = (2 * np.pi) / phi_granularity
-
-    xyz_coordinates = []
-
-    for theta in np.arange(0, (np.pi / 2 if include_only_top_hemisphere else np.pi) + theta_step, theta_step):
-        for phi in np.arange(0, 2 * np.pi, phi_step):
-            xyz_coordinates.append((
-                radius * np.sin(theta) * np.cos(phi),
-                radius * np.sin(theta) * np.sin(phi),
-                radius * np.cos(theta)
-            ))
-
-            if theta == 0 or theta == np.pi:
-                break
-
-    return xyz_coordinates
 
 
 def listen_for_sockets(port):
@@ -174,14 +150,17 @@ def processing_packet_reader():
 def sound_sender():
     import time
 
-    global signals_to_send, connections
+    # Reads sounds from a queue and sends them to the processing station.
+    # Also removes connections if a broken pipe error occurs.
+
+    global signal_queue, connections
 
     start_time = time.time()
-    total_signals_read = 0
+    total_signals_sent = 0
     while running:
-        n_signals_read = 0
-        while n_signals_read < len(signals_to_send):
-            data = signals_to_send[n_signals_read]
+        n_signals_sent = 0
+        while n_signals_sent < len(signal_queue):
+            data = signal_queue[n_signals_sent]
 
             disconnected = set()
             for conn, addr in connections:
@@ -189,38 +168,25 @@ def sound_sender():
                     conn.sendall(data)
                 except Exception as e:
                     print(repr(e))
+                    # Error code 32: Broken pipe
                     if e.args[0] == 32:
                         disconnected.add((conn, addr))
 
             if len(disconnected) > 0:
-                connections = [c for c in connections if c not in disconnected]
+                connections = list(
+                    filter(lambda c: c not in disconnected, connections))
 
-            n_signals_read += 1
+            n_signals_sent += 1
 
-        if n_signals_read > 0:
-            signals_to_send = signals_to_send[n_signals_read:]
-            total_signals_read += n_signals_read
-            total_seconds_read = total_signals_read * CHUNK / RESPEAKER_RATE
+        if n_signals_sent > 0:
+            signal_queue = signal_queue[n_signals_sent:]
+            total_signals_sent += n_signals_sent
+            total_seconds_sent = total_signals_sent * CHUNK / RESPEAKER_RATE
             print(
-                f"Read {total_seconds_read:.2f}s, elapsed {time.time() - start_time:.2f}s")
+                f"Sent {total_seconds_sent:.2f}s, elapsed {time.time() - start_time:.2f}s")
 
 
-def main():
-    port = 12346
-    if len(sys.argv) > 1:
-        try:
-            port = int(sys.argv[1])
-        except:
-            print("Usage: python3 vox_server.py [port]")
-            print(" - port: the port for the server to listen on (default 12345)")
-            return
-
-    global running, connections, energies, signals_to_send
-    connections = []
-    running = True
-
-    locs = get_sample_locations(32, 32)
-
+def start_threads(port: int, locs: list):
     socket_listener_thread = threading.Thread(
         target=listen_for_sockets, args=(port,), daemon=True)
     socket_listener_thread.start()
@@ -239,25 +205,60 @@ def main():
     sound_sending_thread = threading.Thread(target=sound_sender, daemon=True)
     sound_sending_thread.start()
 
+    def join_threads():
+        global running
+        running = False
+        socket_listener_thread.join()
+        camera_read_thread.join()
+        camera_display_thread.join()
+        energy_reading_thread.join()
+        sound_sending_thread.join()
+
+    return join_threads
+
+
+def identify_microphone_array_device_index(audio_api: pyaudio.PyAudio):
+    host_api_info = audio_api.get_host_api_info_by_index(0)
+    for i in range(0, host_api_info.get('deviceCount')):
+        device = audio_api.get_device_info_by_host_api_device_index(0, i)
+        if device.get('maxInputChannels') > 0:
+            if 'seeed' in device.get('name'):
+                print("Located seeed device index:", i)
+                return i
+
+    return None
+
+
+def main():
+    port = 12346
+    if len(sys.argv) > 1:
+        try:
+            port = int(sys.argv[1])
+        except:
+            print("Usage: python3 vox_server.py [port]")
+            print(" - port: the port for the server to listen on (default 12346)")
+            return
+
+    global running, connections, energies, signal_queue
+    running = True
+
+    locs = get_sample_locations(32, 32)
+
+    join_threads = start_threads(port, locs)
+
     p = pyaudio.PyAudio()
 
-    info = p.get_host_api_info_by_index(0)
-    numdevices = info.get('deviceCount')
-
-    for i in range(0, numdevices):
-        dev = p.get_device_info_by_host_api_device_index(0, i)
-        if dev.get('maxInputChannels') > 0:
-            if 'seeed' in dev.get('name'):
-                print("Located seeed device index:", i)
-                RESPEAKER_INDEX = i
-                break
+    microphone_array_device_index = identify_microphone_array_device_index(p)
+    if microphone_array_device_index is None:
+        print("Could not find seeed device.")
+        return
 
     stream = p.open(
         rate=RESPEAKER_RATE,
         format=p.get_format_from_width(RESPEAKER_WIDTH),
         channels=RESPEAKER_CHANNELS,
         input=True,
-        input_device_index=RESPEAKER_INDEX,
+        input_device_index=microphone_array_device_index,
         frames_per_buffer=CHUNK * 4,
     )
 
@@ -280,18 +281,14 @@ def main():
             total_chunks += 1
             total_bytes += len(data)
 
-            signals_to_send.append(data)
+            signal_queue.append(data)
 
     except KeyboardInterrupt:
         print("Interrupted; stopping.")
 
     running = False
 
-    socket_listener_thread.join(timeout=1)
-    camera_read_thread.join(timeout=1)
-    camera_display_thread.join(timeout=1)
-    energy_reading_thread.join(timeout=1)
-    sound_sending_thread.join(timeout=1)
+    join_threads()
 
     for connection, addr in connections:
         connection.close()
