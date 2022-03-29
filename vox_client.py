@@ -1,5 +1,6 @@
 # Goal: Receive sound data via a socket and save it to a WAV file.
 
+from collections import deque
 import pickle
 import socket
 import sys
@@ -58,6 +59,8 @@ def localize_and_display_sounds(s: socket.socket):
     permutation_detector = ChannelPermutationDetector(
         num_channels=8, num_expected_channels=6)
 
+    prev_energy_levels = deque(maxlen=10)
+
     while running:
         chunks_processed_iter = 0
         while chunks_processed_iter < len(chunk_buffers):
@@ -73,8 +76,22 @@ def localize_and_display_sounds(s: socket.socket):
 
             frequency_buckets, locations, energies = estimate_sounds(
                 chunk, framerate)
-            energies = (energies - np.min(energies)) * \
-                (1 / (np.max(energies) - np.min(energies)))
+
+            energies = np.array(energies)
+
+            if len(prev_energy_levels) == 0:
+                energy_maxima = 0
+            else:
+                energy_maxima = np.mean(prev_energy_levels, axis=0)
+
+            prev_energy_levels.append(energies)
+
+            # Scales energies to maximum. Maybe this should effect should be dampened.
+            # energies = (energies - np.min(energies)) * \
+            #     (1)  # + (1 / (np.max(energies) - np.min(energies)))) / 2
+            energies = (energies - energy_maxima) / (1e-4)
+
+            print(max(energies, default=0))
 
             print(
                 f"Processed the received chunk. {chunks_processed_iter} / {len(chunk_buffers)} ({np.min(energies):.5f} to {np.max(energies):.5f})")
