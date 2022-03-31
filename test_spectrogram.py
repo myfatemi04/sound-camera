@@ -132,9 +132,17 @@ def estimate_sounds(waveform, sample_rate, plot=False):
     # Now, divide into frequency buckets.
     sound_localization_frequency_bucket_count = 6
     frequencies_per_bucket = spectrogram.shape[-2] // sound_localization_frequency_bucket_count
+    frequency_buckets = [
+        (0, 125),
+        (125, 250),
+        (250, 500),
+        (500, 750),
+        (750, 1000),
+        (1000, 2000)
+    ]
     for bucket_number in range(sound_localization_frequency_bucket_count):
         masked_spectrogram = filter_frequencies(
-            spectrogram, bucket_number * frequencies_per_bucket, (bucket_number + 1) * frequencies_per_bucket)
+            spectrogram, int(frequency_buckets[bucket_number][0] * 1025 / 2048), int(frequency_buckets[bucket_number][1] * 1025 / 2048))
 
         masked_spectrogram_phases = masked_spectrogram / \
             (np.abs(spectrogram) + 0.00001)
