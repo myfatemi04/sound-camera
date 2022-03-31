@@ -11,7 +11,7 @@ import traceback
 import cv2
 import noisereduce as nr
 import numpy as np
-import google.cloud.speech as speech
+import google.cloud.speech_v1 as speech
 
 from channel_permutation import ChannelPermutationDetector
 from datatypes import from_uint16
@@ -63,11 +63,13 @@ def localize_and_display_sounds(s: socket.socket):
             global running
             while running:
                 chunk = queue.get(block=True)
-                if chunk is None:
-                    return
-                
-                chunk: bytes
-                
+                while not queue.empty():
+                    chunk += queue.get(block=False)
+                    if chunk is None:
+                        return
+
+                print(queue.qsize())
+
                 yield chunk
 
         request_generator = (
@@ -78,22 +80,20 @@ def localize_and_display_sounds(s: socket.socket):
         sr_client = speech.SpeechClient()
         sr_config = speech.RecognitionConfig(
             encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
-            sample_rate_hertz=16000,
+            sample_rate_hertz=48000,
             language_code="en-US",
         )
         sr_streaming_config = speech.StreamingRecognitionConfig(config=sr_config)
-        responses = sr_client.streaming_recognize(
-            config=sr_streaming_config,
-            requests=request_generator,
-        )
         
-        for response in responses:
+        print("Running streaming_recognize")
+        for response in sr_client.streaming_recognize(sr_streaming_config, request_generator):
+            print("On a response")
             for result in response.results:
                 for alternative in result.alternatives:
                     print(f"{alternative.transcript} ({alternative.confidence})")
     
     speech_recognition_thread = threading.Thread(target=recognize_speech, daemon=True)
-    speech_recognition_thread.start()
+    # speech_recognition_thread.start()
 
     canvas = np.zeros((480, 640, 3), dtype=np.uint8)
 
@@ -108,13 +108,12 @@ def localize_and_display_sounds(s: socket.socket):
     simple_moving_average_window_size = 10
     prev_energy_levels = deque(maxlen=simple_moving_average_window_size)
 
+    energy_baseline = None
+
     while running:
         chunks_processed_iter = 0
         while chunks_processed_iter < len(chunk_buffers):
             chunk_buffer = chunk_buffers[chunks_processed_iter]
-
-            queue.put(chunk_buffer)
-
             chunk = buffer_to_waveform(chunk_buffer, 8)
 
             channel_order = permutation_detector.detect_permutation(chunk)
@@ -122,6 +121,9 @@ def localize_and_display_sounds(s: socket.socket):
                 chunk = chunk[channel_order]
             else:
                 chunk = chunk[:6]
+
+            voice_recognition_channel: np.ndarray = chunk[1]
+            queue.put(voice_recognition_channel.tobytes())
 
             chunk = nr.reduce_noise(chunk, framerate)
 
@@ -131,10 +133,11 @@ def localize_and_display_sounds(s: socket.socket):
             energies = np.array(energies)
 
             # Simple moving average
-            if len(prev_energy_levels) == 0:
-                energy_maxima = 0
-            else:
-                energy_maxima = np.mean(prev_energy_levels, axis=0)
+            # if energy_baseline is None:
+            #     if len(prev_energy_levels) == simple_moving_average_window_size:
+            #         energy_baseline = np.mean(prev_energy_levels, axis=0)
+            if len(prev_energy_levels) > 0:
+                energy_baseline = np.mean(prev_energy_levels, axis=0)
 
             prev_energy_levels.append(energies)
 
@@ -142,7 +145,7 @@ def localize_and_display_sounds(s: socket.socket):
             # energies = (energies - np.min(energies)) * \
             #     (1)  # + (1 / (np.max(energies) - np.min(energies)))) / 2
 
-            energies = (energies - energy_maxima) / (1e-4)
+            energies = (energies - (0 if energy_baseline is None else energy_baseline)) / (1e-4)
 
             print(
                 f"Processed the received chunk. {chunks_processed_iter} / {len(chunk_buffers)} ({np.min(energies):.5f} to {np.max(energies):.5f})")
@@ -177,6 +180,8 @@ def localize_and_display_sounds(s: socket.socket):
                 f"Processed {total_seconds_processed:.2f}s; Elapsed {time.time() - start_time:.2f}")
 
     queue.put(None)
+
+    speech_recognition_thread.join()
 
 
 def listen_for_data(s: socket.socket):
