@@ -85,7 +85,7 @@ def display_camera():
             background[:, :, 2] = 255
 
         colors = [
-            (1, 0, 0),
+            (1, 0.5, 0),
             (1, 1, 0),
             (0, 1, 0),
             (0, 1, 1),
@@ -98,19 +98,23 @@ def display_camera():
             energy = energies[i]
             # x_proj / z_proj = x / z
             # x_proj = 0.5 * x / z
-            x_proj = -480 * x / (z / 4 + 1)
-            y_proj = 480 * y / (z / 4 + 1)
+            x_proj = 1 * -480 * x / (z / 4 + 1)
+            y_proj = 1 * 480 * y / (z / 4 + 1)
             # int(e // (255 / (255 - e_threshold)) + e_threshold)
             color = tuple(
                 int(1 * 255 * colors[int(bucket)][i]) for i in range(3))
-            if energy >= 40 / 255:
+                
+            # x_proj = min(max(0, x_proj), image.shape[1])
+            # y_proj = min(max(0, y_proj), image.shape[0])
+            
+            if energy >= 10 / 255:
                 cv2.circle(
                     image,
                     (
                         int(x_proj) + image.shape[1] // 2,
                         int(y_proj) + image.shape[0] // 2
                     ),
-                    int(5 + energy * 25), color, -1
+                    int(15 + energy * 25), color, -1
                 )
 
         # mask = mask / 255
@@ -159,9 +163,11 @@ def processing_packet_reader():
                 packet += read
 
             if not closed:
-                frequency_buckets, locations, energies = pickle.loads(packet)
-                # energies, active_locations = deserialize_processing_packet(
-                #     packet, len(locs))
+                try:
+                    frequency_buckets, locations, energies = pickle.loads(packet)
+                except Exception as e:
+                    print("Exception from processing packet reader:", e)
+
             else:
                 print("Interesting case -- client closed mid-chunk.")
                 connections = [
