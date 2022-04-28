@@ -4,6 +4,7 @@ from PIL import Image
 import noisereduce as nr
 
 from channel_permutation import get_channel_order
+from non_maximum_suppression import get_non_maximum_suppression_indexes
 from structure import get_sample_locations, mic_locations
 
 
@@ -67,7 +68,7 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
     all_correlations = []
 
     formed_beam = np.zeros(waveform.shape[1])
-    for xyz in get_sample_locations(theta_granularity=16, phi_granularity=16):
+    for xyz in get_sample_locations(theta_granularity=32, phi_granularity=32):
         formed_beam[:] = 0
         for mic in range(len(waveform)):
             delay = int(get_time_delay_of_arrival_in_seconds(
@@ -106,7 +107,7 @@ def filter_frequencies(spectrogram, start_index, end_index):
     )
 
 
-def estimate_sounds(waveform, sample_rate, plot=False):
+def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool = True):
     # Estimates sounds in a raw waveform, making some adjustments along the way.
 
     # waveform = nr.reduce_noise(waveform, sample_rate)
@@ -125,59 +126,63 @@ def estimate_sounds(waveform, sample_rate, plot=False):
 
     # phases = spectrogram / (np.abs(spectrogram) + 0.0001)
 
-    all_frequency_buckets = []
-    all_xyz = []
-    all_correlations = []
+    # all_xyz, all_correlations = estimate_sounds_no_transforms(waveform, sample_rate)
 
-    # Now, divide into frequency buckets.
-    sound_localization_frequency_bucket_count = 6
-    frequencies_per_bucket = spectrogram.shape[-2] // sound_localization_frequency_bucket_count
-    frequency_buckets = [
-        (0, 125),
-        (125, 250),
-        (250, 500),
-        (500, 750),
-        (750, 1000),
-        (1000, 2000)
-    ]
-    for bucket_number in range(sound_localization_frequency_bucket_count):
-        masked_spectrogram = filter_frequencies(
-            spectrogram, int(frequency_buckets[bucket_number][0] * 1025 / 2048), int(frequency_buckets[bucket_number][1] * 1025 / 2048))
+    if do_frequency_bucketing_method:
+        all_frequency_buckets = []
+        all_xyz = []
+        all_correlations = []
 
-        masked_spectrogram_phases = masked_spectrogram / \
-            (np.abs(spectrogram) + 0.00001)
+        # Now, divide into frequency buckets.
+        sound_localization_frequency_bucket_count = 6
+        frequencies_per_bucket = spectrogram.shape[-2] // sound_localization_frequency_bucket_count
+        frequency_buckets = [
+            (0, 125),
+            (125, 250),
+            (250, 500),
+            (500, 750),
+            (750, 1000),
+            (1000, 2000)
+        ]
+        for bucket_number in range(sound_localization_frequency_bucket_count):
+            masked_spectrogram = filter_frequencies(
+                spectrogram, int(frequency_buckets[bucket_number][0] * 1025 / 2048), int(frequency_buckets[bucket_number][1] * 1025 / 2048))
 
-        filtered_signal = librosa.istft(
-            masked_spectrogram_phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+            masked_spectrogram_phases = masked_spectrogram / \
+                (np.abs(spectrogram) + 0.00001)
 
-        # print(bucket_number, np.mean(filtered_signal ** 2) ** 0.5)
+            filtered_signal = librosa.istft(
+                masked_spectrogram_phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-        xyz, correlations = estimate_sounds_no_transforms(
-            filtered_signal, sample_rate)
-        max_index = np.argmax(correlations)
-        max_xyz = xyz[max_index]
-        max_correlation = correlations[max_index]
+            xyz, correlations = estimate_sounds_no_transforms(
+                filtered_signal, sample_rate)
 
-        all_frequency_buckets.append(bucket_number)
-        all_xyz.append(max_xyz)
-        all_correlations.append(max_correlation)
+            max_index = np.argmax(correlations)
+            max_xyz = xyz[max_index]
+            max_correlation = correlations[max_index]
 
-    # reconstructed_based_on_phases = librosa.istft(
-    #     phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+            all_frequency_buckets.append(bucket_number)
+            all_xyz.append(max_xyz)
+            all_correlations.append(max_correlation)
 
-    # all_xyz, all_correlations = estimate_sounds_no_transforms(
-    #     reconstructed_based_on_phases, sample_rate)
+        # reconstructed_based_on_phases = librosa.istft(
+        #     phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-    # if plot:
-    #     import matplotlib.pyplot as plt
-    #     from mpl_toolkits import mplot3d
+        # all_xyz, all_correlations = estimate_sounds_no_transforms(
+        #     reconstructed_based_on_phases, sample_rate)
 
-    #     ax = plt.axes(projection='3d')
-    #     ax.scatter3D(all_xyz[:, 0], all_xyz[:, 1],
-    #                  all_xyz[:, 2], c=all_correlations, cmap='coolwarm')
-    #     plt.show()
+        return all_frequency_buckets, all_xyz, all_correlations
+    else:
+        phases = spectrogram / (np.abs(spectrogram) + 0.0001)
 
-    return all_frequency_buckets, all_xyz, all_correlations
+        reconstructed_based_on_phases = librosa.istft(
+            phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
+
+        all_xyz, all_correlations = estimate_sounds_no_transforms(
+            reconstructed_based_on_phases, sample_rate
+        )
+
+        return all_xyz, all_correlations
 
 
 if __name__ == "__main__":
@@ -186,15 +191,17 @@ if __name__ == "__main__":
     import noisereduce as nr
 
     sample_rate = 16000
-    for filename in sorted(os.listdir('./audio')):
+    for filename in sorted(os.listdir('./Sample_Sound_Recordings')):
         print(filename)
+        if filename.endswith("json"):
+            continue
         waveform, _ = librosa.load(
-            './audio/' + filename, sr=sample_rate, mono=False)
+            './Sample_Sound_Recordings/' + filename, sr=sample_rate, mono=False)
 
         waveform = nr.reduce_noise(waveform, sample_rate)
 
         int32_waveform = (waveform * (2 ** 31)).T.astype(np.int32)
-        wf.write('./denoised_' + filename, sample_rate, int32_waveform)
+        # wf.write('./denoised_' + filename, sample_rate, int32_waveform)
 
         # _, waveform_wf = wf.read('./audio/' + filename)
         # print(np.max(np.abs((waveform_wf / (2 ** 31)).T - waveform)))
@@ -202,4 +209,36 @@ if __name__ == "__main__":
         # The maximum error will be ~4e-10.
 
         waveform = waveform[get_channel_order(waveform)]
-        estimate_sounds(waveform, sample_rate, plot=True)
+        all_xyz = []
+        all_correlations = []
+        
+        for i in range(0, len(waveform), 4096):
+            section = waveform[i:i + 4096]
+            xyz, corr = estimate_sounds(section, sample_rate, plot=True)
+            # idx = get_non_maximum_suppression_indexes(xyz, corr, 0.5, 0.0001)
+            # all_xyz.extend(xyz[idx])
+            # all_correlations.extend(corr[idx])
+            all_xyz.extend(xyz)
+            all_correlations.extend(corr)
+
+        import matplotlib.pyplot as plt
+        from mpl_toolkits import mplot3d
+
+        all_xyz = np.array(all_xyz)
+        all_correlations = np.array(all_correlations)
+        indices = np.arange(len(all_xyz))
+        indices = get_non_maximum_suppression_indexes(all_xyz, all_correlations, 0.5, 0.0003)
+        for index in indices:
+            for index2 in indices:
+                print(get_distance(all_xyz[index], all_xyz[index2]))
+
+        ax = plt.axes(projection='3d')
+        ax.set_xlim(-1, 1)
+        ax.set_ylim(-1, 1)
+        ax.set_zlim(-1, 1)
+        plot = ax.scatter3D(all_xyz[indices, 0], all_xyz[indices, 1],
+                    all_xyz[indices, 2], c=all_correlations[indices], s=50)
+        # plt.colorbar(plot)
+        plt.show()
+
+        # break

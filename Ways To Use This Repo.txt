@@ -1,3 +1,6 @@
 Analyzing precision of data
 ---
 analyze_odas_output.py provides a suite of tools to determine the accuracy and precision of the output from ODAS.
+
+For analyzing Sample_Sound_Recordings with point cloud method:
+Use test_spectrogram.py

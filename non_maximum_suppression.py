@@ -18,17 +18,18 @@ def get_non_maximum_suppression_indexes(locations, energies, deduplication_radiu
         if energies[index] < min_energy_to_be_considered:
             continue
 
+        location = locations[index]
+        energy = energies[index]
+
         for other_index in range(len(locations)):
             if index == other_index:
                 continue
 
-            location = locations[index]
-            energy = energies[index]
             other_location = locations[other_index]
             other_energy = energies[other_index]
 
             if _distance(location, other_location) <= deduplication_radius:
-                if other_energy > energy:
+                if other_energy > energy or (other_energy == energy and other_index > index):
                     break
         else:
             # Runs if the loop was not broken out of

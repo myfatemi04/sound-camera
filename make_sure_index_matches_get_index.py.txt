@@ -1,0 +1,1 @@
+If you're using a ReSpeaker microphone array, make sure that the sound card # (the one from get_index.py) matches the sound card # in the .cfg file you use.

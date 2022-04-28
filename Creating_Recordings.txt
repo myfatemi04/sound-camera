@@ -1,0 +1,8 @@
+First, run `python Python_Audio_Recording_Suite.py`
+
+Then, position the microphone array in the center of a large flat surface.
+
+Record various sounds with the given parameters.
+
+What I did was {speech, streetsounds}_{1, 2, [3]}ft_{0, 45, 90}deg_{max}vol
+
