@@ -68,7 +68,7 @@ def estimate_sounds_no_transforms(waveform, sample_rate):
     all_correlations = []
 
     formed_beam = np.zeros(waveform.shape[1])
-    for xyz in get_sample_locations(theta_granularity=32, phi_granularity=32):
+    for xyz in get_sample_locations(theta_granularity=16, phi_granularity=16):
         formed_beam[:] = 0
         for mic in range(len(waveform)):
             delay = int(get_time_delay_of_arrival_in_seconds(
