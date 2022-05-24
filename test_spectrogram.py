@@ -60,37 +60,41 @@ def get_xcorr(sig_a, sig_b, tdoa_a, tdoa_b):
     return (a_seg * b_seg).sum()
 
 
-def estimate_sounds_no_transforms(waveform, sample_rate):
-    import time
-    start = time.time()
-
+def beamform(waveform, sample_rate):
     all_xyz = []
     all_correlations = []
 
-    formed_beam = np.zeros(waveform.shape[1])
+    num_waveforms, num_frames_per_waveform = waveform.shape
+
+    summed_waveforms = np.zeros(num_frames_per_waveform)
+    # get_sample_locations is where we divide space into a grid.
+    # This function samples points from a hemisphere at regular intervals.
     for xyz in get_sample_locations(theta_granularity=16, phi_granularity=16):
-        formed_beam[:] = 0
-        for mic in range(len(waveform)):
+        # Reset the summed wave
+        summed_waveforms[:] = 0
+
+        # For each microphone:
+        for mic in range(num_waveforms):
+            # Calculate the expected time delay
             delay = int(get_time_delay_of_arrival_in_seconds(
                 mic_locations[mic], xyz) * sample_rate)
 
             # If delay < 0, then we should be playing future sounds earlier.
             # If delay > 0, then we should be playing past sounds later.
+            # Shift the waveform accordingly, and add to the summed wave.
             if delay < 0:
-                formed_beam[:-delay] += waveform[mic][delay:]
+                summed_waveforms[:-delay] += waveform[mic][delay:]
             else:  # Include delay == 0
-                formed_beam[delay:] += waveform[mic][:-delay]
+                summed_waveforms[delay:] += waveform[mic][:-delay]
 
-        average_beam = formed_beam / len(waveform)
+        average_beam = summed_waveforms / num_waveforms
 
+        # Measure the decibel level of the summed wave
         all_xyz.append(xyz)
         all_correlations.append(np.mean(average_beam ** 2))
 
     all_xyz = np.array(all_xyz)
     all_correlations = np.array(all_correlations)
-
-    end = time.time()
-    # print(f"Time: {end - start:.2f}")
 
     return all_xyz, all_correlations
 
@@ -108,15 +112,12 @@ def filter_frequencies(spectrogram, start_index, end_index):
 
 
 def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool = True):
-    # Estimates sounds in a raw waveform, making some adjustments along the way.
-
-    # waveform = nr.reduce_noise(waveform, sample_rate)
-
     # Create a spectrogram.
     # This is done by taking the fft of the last fft_window_length frames, skipping fft_hop_length frames between steps.
     fft_hop_length = 128
     fft_frequency_count = 2048
     fft_window_length = fft_frequency_count
+    # Perform sliding Fourier Transform
     spectrogram = librosa.stft(
         waveform,
         n_fft=fft_frequency_count,
@@ -124,18 +125,12 @@ def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool =
         win_length=fft_window_length
     )
 
-    # phases = spectrogram / (np.abs(spectrogram) + 0.0001)
-
-    # all_xyz, all_correlations = estimate_sounds_no_transforms(waveform, sample_rate)
-
     if do_frequency_bucketing_method:
         all_frequency_buckets = []
         all_xyz = []
         all_correlations = []
 
         # Now, divide into frequency buckets.
-        sound_localization_frequency_bucket_count = 6
-        frequencies_per_bucket = spectrogram.shape[-2] // sound_localization_frequency_bucket_count
         frequency_buckets = [
             (0, 125),
             (125, 250),
@@ -144,29 +139,32 @@ def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool =
             (750, 1000),
             (1000, 2000)
         ]
-        for bucket_number in range(sound_localization_frequency_bucket_count):
+        for bucket_number in range(len(frequency_buckets)):
+            # For each frequency range:
+            # Cut out sounds from the spectrogram
+            # filter_frequencies sets the magnitudes of the frequencies between start_frequency_index
+            # and end_frequency_index to 0.
+            start_frequency_index = int(
+                frequency_buckets[bucket_number][0] * 1025 / 2048)
+            end_frequency_index = int(
+                frequency_buckets[bucket_number][1] * 1025 / 2048)
             masked_spectrogram = filter_frequencies(
-                spectrogram, int(frequency_buckets[bucket_number][0] * 1025 / 2048), int(frequency_buckets[bucket_number][1] * 1025 / 2048))
+                spectrogram, start_frequency_index, end_frequency_index)
 
+            # Normalize magnitudes to only consider phase offsets of each frequency
+            # Not necessary but improves accuracy
             masked_spectrogram_phases = masked_spectrogram / \
                 (np.abs(spectrogram) + 0.00001)
 
+            # Reconstructs the time domain signal from the frequency domain signal
             filtered_signal = librosa.istft(
                 masked_spectrogram_phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-            xyz, correlations = estimate_sounds_no_transforms(
+            # Perform beamforming
+            xyz, correlations = beamform(
                 filtered_signal, sample_rate)
 
-            # indexes = get_non_maximum_suppression_indexes(
-            #     xyz, correlations, 0.4, 0)
-
-            # print(len(indexes))
-
-            # for index in indexes:
-            #     all_frequency_buckets.append(bucket_number)
-            #     all_xyz.append(xyz[index])
-            #     all_correlations.append(correlations[index])
-
+            # Find most likely sound locations
             max_index = np.argmax(correlations)
             max_xyz = xyz[max_index]
             max_correlation = correlations[max_index]
@@ -175,12 +173,6 @@ def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool =
             all_xyz.append(max_xyz)
             all_correlations.append(max_correlation)
 
-        # reconstructed_based_on_phases = librosa.istft(
-        #     phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
-
-        # all_xyz, all_correlations = estimate_sounds_no_transforms(
-        #     reconstructed_based_on_phases, sample_rate)
-
         return all_frequency_buckets, all_xyz, all_correlations
     else:
         phases = spectrogram / (np.abs(spectrogram) + 0.0001)
@@ -188,7 +180,7 @@ def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool =
         reconstructed_based_on_phases = librosa.istft(
             phases, n_fft=fft_frequency_count, hop_length=fft_hop_length, win_length=fft_window_length)
 
-        all_xyz, all_correlations = estimate_sounds_no_transforms(
+        all_xyz, all_correlations = beamform(
             reconstructed_based_on_phases, sample_rate
         )
 
