@@ -157,6 +157,16 @@ def estimate_sounds(waveform, sample_rate, do_frequency_bucketing_method: bool =
             xyz, correlations = estimate_sounds_no_transforms(
                 filtered_signal, sample_rate)
 
+            # indexes = get_non_maximum_suppression_indexes(
+            #     xyz, correlations, 0.4, 0)
+
+            # print(len(indexes))
+
+            # for index in indexes:
+            #     all_frequency_buckets.append(bucket_number)
+            #     all_xyz.append(xyz[index])
+            #     all_correlations.append(correlations[index])
+
             max_index = np.argmax(correlations)
             max_xyz = xyz[max_index]
             max_correlation = correlations[max_index]
@@ -211,7 +221,7 @@ if __name__ == "__main__":
         waveform = waveform[get_channel_order(waveform)]
         all_xyz = []
         all_correlations = []
-        
+
         for i in range(0, len(waveform), 4096):
             section = waveform[i:i + 4096]
             xyz, corr = estimate_sounds(section, sample_rate, plot=True)
@@ -227,7 +237,8 @@ if __name__ == "__main__":
         all_xyz = np.array(all_xyz)
         all_correlations = np.array(all_correlations)
         indices = np.arange(len(all_xyz))
-        indices = get_non_maximum_suppression_indexes(all_xyz, all_correlations, 0.5, 0.0003)
+        indices = get_non_maximum_suppression_indexes(
+            all_xyz, all_correlations, 0.5, 0.0003)
         for index in indices:
             for index2 in indices:
                 print(get_distance(all_xyz[index], all_xyz[index2]))
@@ -237,7 +248,7 @@ if __name__ == "__main__":
         ax.set_ylim(-1, 1)
         ax.set_zlim(-1, 1)
         plot = ax.scatter3D(all_xyz[indices, 0], all_xyz[indices, 1],
-                    all_xyz[indices, 2], c=all_correlations[indices], s=50)
+                            all_xyz[indices, 2], c=all_correlations[indices], s=50)
         # plt.colorbar(plot)
         plt.show()
 
